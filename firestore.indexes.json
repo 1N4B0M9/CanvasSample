@@ -8,6 +8,15 @@
         { "fieldPath": "goalTypes", "arrayConfig": "CONTAINS" },
         { "fieldPath": "lastVerified", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "recommendationFeedback",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "uid", "order": "ASCENDING" },
+        { "fieldPath": "planId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

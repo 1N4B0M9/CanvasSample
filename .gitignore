@@ -93,3 +93,6 @@ Thumbs.db
 
 # wrangler local cache
 workers/.wrangler/
+
+# Firebase CLI deploy cache
+.firebase/
