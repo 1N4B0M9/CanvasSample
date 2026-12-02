@@ -17,6 +17,11 @@ import PathPanel from '../Path/PathPanel';
 import ViewportHUD from './ViewportHUD';
 import { getPathMinimumDimensions, getPathMinimumScale } from '../Utils/imageSizing';
 import RecommendationFeedbackModal from '../Feedback/RecommendationFeedbackModal';
+import {
+	getEligibleFeedbackGoals,
+	getLegacyFeedbackGoals,
+	sortFeedbackGoalsInReadingOrder,
+} from '../Feedback/recommendationFeedbackUtils';
 import { useAuth } from '../../../firebase/AuthContext';
 
 const CanvasContent = () => {
@@ -72,24 +77,9 @@ const CanvasContent = () => {
 	const [feedbackOpen, setFeedbackOpen] = React.useState(false);
 	const pathAnchorElement = elements.find((element) => element.id === pathAnchorId) ?? null;
 
-	const feedbackGoals = elements.filter(
-		(element) =>
-			element.type === 'image' &&
-			Array.isArray(element.path?.steps) &&
-			element.path.steps.length > 0 &&
-			typeof element.path.planId === 'string' &&
-			element.path.planId.trim().length > 0,
-	);
-	const legacyFeedbackGoals = elements.filter(
-		(element) =>
-			element.type === 'image' &&
-			Array.isArray(element.path?.steps) &&
-			element.path.steps.length > 0 &&
-			(!element.path.planId || typeof element.path.planId !== 'string'),
-	);
+	const feedbackGoals = sortFeedbackGoalsInReadingOrder(getEligibleFeedbackGoals(elements));
+	const legacyFeedbackGoals = getLegacyFeedbackGoals(elements);
 	const legacyFeedbackGoalIds = legacyFeedbackGoals.map((element) => element.id).join('|');
-	const selectedFeedbackGoal =
-		feedbackGoals.find((element) => selectedIds.has(element.id)) ?? feedbackGoals[0] ?? null;
 
 	React.useEffect(() => {
 		if (legacyFeedbackGoals.length > 0) {
@@ -803,7 +793,8 @@ const CanvasContent = () => {
 				<RecommendationFeedbackModal
 					canvasId={canvasId}
 					currentUser={currentUser}
-					goalElement={selectedFeedbackGoal}
+					goals={feedbackGoals}
+					legacyGoalCount={legacyFeedbackGoals.length}
 					onClose={() => setFeedbackOpen(false)}
 				/>
 			)}

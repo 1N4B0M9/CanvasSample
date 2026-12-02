@@ -21,7 +21,9 @@ const getStepTitles = (path) =>
 		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 		.map((step) => step.title);
 
-const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClose }) => {
+const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalCount, onClose }) => {
+	const [currentGoalIndex, setCurrentGoalIndex] = useState(0);
+	const [isThankYou, setIsThankYou] = useState(false);
 	const [lookupState, setLookupState] = useState('loading');
 	const [lookupError, setLookupError] = useState('');
 	const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -30,10 +32,19 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState('');
 	const [failedAction, setFailedAction] = useState(null);
+	const goalElement = goals[currentGoalIndex] ?? null;
 	const path = goalElement?.path;
 	const planId = path?.planId;
 	const goal = path?.goal || path?.goalSummary || 'this goal';
 	const stepTitles = useMemo(() => getStepTitles(path), [path]);
+
+	const advanceAfterSave = () => {
+		if (currentGoalIndex < goals.length - 1) {
+			setCurrentGoalIndex((index) => index + 1);
+			return;
+		}
+		setIsThankYou(true);
+	};
 
 	const checkPreviousFeedback = React.useCallback(async () => {
 		if (!currentUser?.uid || !planId) {
@@ -56,6 +67,12 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 	}, [currentUser?.uid, planId]);
 
 	useEffect(() => {
+		setAnswers(createEmptyAnswers());
+		setRating(null);
+		setHasSubmitted(false);
+		setSaveError('');
+		setFailedAction(null);
+		setLookupState('loading');
 		checkPreviousFeedback();
 	}, [checkPreviousFeedback]);
 
@@ -116,7 +133,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 				rating: status === 'skipped' ? null : rating,
 				status,
 			});
-			onClose();
+			advanceAfterSave();
 		} catch (error) {
 			// eslint-disable-next-line no-console
 			console.error('Failed to save recommendation feedback:', error);
@@ -135,13 +152,36 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 		saveFeedback('submitted');
 	};
 
+	const renderLegacyNotice = () => {
+		if (!legacyGoalCount) return null;
+		return (
+			<p className="mt-2 rounded-[10px] bg-[#FFF4DC] px-3 py-2 text-[14px] leading-5 text-[#8A5A00]">
+				Some older goals can&apos;t receive feedback yet. We left {legacyGoalCount} out of this walkthrough.
+			</p>
+		);
+	};
+
 	const renderHeader = () => (
 		<div className="flex items-start justify-between gap-4 border-b border-[#D3D3D3] bg-white px-5 py-4">
 			<div>
-				<h2 className="text-[20px] font-bold leading-7 text-[#053254]">Give feedback</h2>
-				<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
-					We recommended {goal} to you, we want to know what you thought of it.
-				</p>
+				<h2 className="text-[20px] font-bold leading-7 text-[#053254]">
+					{goalElement ? 'Give feedback' : 'Recommendation feedback'}
+				</h2>
+				{goalElement ? (
+					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
+						We recommended {goal} to you, we want to know what you thought of it.
+					</p>
+				) : (
+					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
+						Share what you thought about your recommended goals.
+					</p>
+				)}
+				{goalElement && goals.length > 0 && (
+					<p className="mt-2 text-[14px] font-bold text-[#44546A]">
+						Goal {currentGoalIndex + 1} of {goals.length}
+					</p>
+				)}
+				{currentGoalIndex === 0 && renderLegacyNotice()}
 			</div>
 			<button
 				type="button"
@@ -313,9 +353,41 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 		</>
 	);
 
+	const renderThankYou = () => (
+		<>
+			<div className="flex items-start justify-between gap-4 border-b border-[#D3D3D3] bg-white px-5 py-4">
+				<h2 className="text-[20px] font-bold leading-7 text-[#053254]">Thank you</h2>
+				<button
+					type="button"
+					onClick={onClose}
+					aria-label="Close feedback"
+					className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-[20px] text-[#053254] hover:bg-[#ECF4FA]"
+				>
+					✕
+				</button>
+			</div>
+			<div className="flex flex-col gap-4 p-5">
+				<p className="text-[16px] leading-6 text-[#111827]">
+					Thank you for sharing your feedback.
+				</p>
+				<button
+					type="button"
+					onClick={onClose}
+					className="min-h-[44px] rounded-[10px] bg-[#053254] px-4 text-[16px] font-bold text-white hover:bg-[#053254CC]"
+				>
+					Done
+				</button>
+			</div>
+		</>
+	);
+
 	let content;
-	if (!currentUser) {
+	if (isThankYou) {
+		content = renderThankYou();
+	} else if (!currentUser) {
 		content = renderMessage('Sign in to give feedback.');
+	} else if (!goals.length) {
+		content = renderMessage('Feedback is for goals that have a saved plan.');
 	} else if (!goalElement || !planId) {
 		content = renderMessage('Feedback is for goals that have a saved plan.');
 	} else if (lookupState === 'loading') {
@@ -361,26 +433,30 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goalElement, onClo
 RecommendationFeedbackModal.propTypes = {
 	canvasId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
 	currentUser: PropTypes.shape({ uid: PropTypes.string }),
-	goalElement: PropTypes.shape({
-		id: PropTypes.string,
-		path: PropTypes.shape({
-			planId: PropTypes.string,
-			goal: PropTypes.string,
-			goalSummary: PropTypes.string,
-			steps: PropTypes.arrayOf(
-				PropTypes.shape({
-					order: PropTypes.number,
-					title: PropTypes.string,
-				}),
-			),
+	goals: PropTypes.arrayOf(
+		PropTypes.shape({
+			id: PropTypes.string,
+			path: PropTypes.shape({
+				planId: PropTypes.string,
+				goal: PropTypes.string,
+				goalSummary: PropTypes.string,
+				steps: PropTypes.arrayOf(
+					PropTypes.shape({
+						order: PropTypes.number,
+						title: PropTypes.string,
+					}),
+				),
+			}),
 		}),
-	}),
+	),
+	legacyGoalCount: PropTypes.number,
 	onClose: PropTypes.func.isRequired,
 };
 
 RecommendationFeedbackModal.defaultProps = {
 	currentUser: null,
-	goalElement: null,
+	goals: [],
+	legacyGoalCount: 0,
 };
 
 export default RecommendationFeedbackModal;
