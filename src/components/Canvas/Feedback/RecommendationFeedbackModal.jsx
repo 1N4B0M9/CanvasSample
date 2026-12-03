@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { createRecommendationFeedback, hasSubmittedRecommendationFeedback } from '../../../firebase/recommendationFeedback';
 import {
@@ -33,6 +33,10 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState('');
 	const [failedAction, setFailedAction] = useState(null);
+	const dialogRef = useRef(null);
+	const previousFocusRef = useRef(null);
+	const lookupRequestRef = useRef(0);
+	const mountedRef = useRef(true);
 	const goalElement = goals[currentGoalIndex] ?? null;
 	const path = goalElement?.path;
 	const planId = path?.planId;
@@ -49,6 +53,9 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	};
 
 	const checkPreviousFeedback = React.useCallback(async () => {
+		const requestId = lookupRequestRef.current + 1;
+		lookupRequestRef.current = requestId;
+		const requestedPlanId = planId;
 		if (!currentUser?.uid || !planId) {
 			setLookupState('ready');
 			return;
@@ -58,9 +65,11 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		setLookupError('');
 		try {
 			const submitted = await hasSubmittedRecommendationFeedback(currentUser.uid, planId);
+			if (!mountedRef.current || requestId !== lookupRequestRef.current || requestedPlanId !== planId) return;
 			setHasSubmitted(submitted);
 			setLookupState('ready');
 		} catch (error) {
+			if (!mountedRef.current || requestId !== lookupRequestRef.current || requestedPlanId !== planId) return;
 			// eslint-disable-next-line no-console
 			console.error('Failed to check recommendation feedback:', error);
 			setLookupError('We could not check your previous feedback. Please try again.');
@@ -79,11 +88,49 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	}, [checkPreviousFeedback]);
 
 	useEffect(() => {
-		const handleEscape = (event) => {
-			if (event.key === 'Escape' && !saving) onClose();
+		previousFocusRef.current = document.activeElement;
+		mountedRef.current = true;
+		const firstFocusable = dialogRef.current?.querySelector(
+			'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+		);
+		firstFocusable?.focus();
+		return () => {
+			mountedRef.current = false;
+			lookupRequestRef.current += 1;
+			if (previousFocusRef.current instanceof HTMLElement && document.contains(previousFocusRef.current)) {
+				previousFocusRef.current.focus();
+			}
 		};
-		document.addEventListener('keydown', handleEscape);
-		return () => document.removeEventListener('keydown', handleEscape);
+	}, []);
+
+	useEffect(() => {
+		const handleKeyDown = (event) => {
+			if (event.key === 'Escape' && !saving) {
+				onClose();
+				return;
+			}
+			if (event.key !== 'Tab' || !dialogRef.current) return;
+			const focusable = [...dialogRef.current.querySelectorAll(
+				'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+			)];
+			if (!focusable.length) {
+				event.preventDefault();
+				return;
+			}
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		};
+		document.addEventListener('keydown', handleKeyDown);
+		return () => {
+			document.removeEventListener('keydown', handleKeyDown);
+		};
 	}, [onClose, saving]);
 
 	const updateWrittenAnswer = (questionId, value) => {
@@ -422,10 +469,12 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 
 	return (
 		<div
+			ref={dialogRef}
 			className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
 			role="dialog"
 			aria-modal="true"
 			aria-label="Recommendation feedback"
+			tabIndex={-1}
 		>
 			<div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[#ECF4FA] shadow-2xl">
 				{content}
