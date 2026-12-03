@@ -251,19 +251,18 @@ function escapeCsvCell(value) {
 
 function buildCsv(documents, profiles) {
 	const headers = [
-		'created_at',
+		'created_at_eastern',
 		'uid',
-		'participant name',
-		'participant email',
+		'participant_name',
+		'participant_email',
 		'status',
 		'goal',
 		'goal_summary',
 		'plan_id',
 		'element_id',
-		'canvas_id',
+		'board',
 		'plan_details',
 		'question_set_version',
-		'rating',
 		...ANSWER_COLUMNS,
 	];
 	const rows = documents.map((document) => {
@@ -279,10 +278,9 @@ function buildCsv(documents, profiles) {
 			feedback.goalSummary,
 			feedback.planId,
 			feedback.elementId,
-			feedback.canvasId,
+			Number.isFinite(Number(feedback.canvasId)) ? Number(feedback.canvasId) + 1 : '',
 			formatPlanDetails(feedback.planSteps),
 			feedback.questionSetVersion,
-			feedback.rating,
 			...ANSWER_COLUMNS.map((answerId) => feedback.answers?.[answerId] ?? ''),
 		];
 	});
@@ -518,7 +516,7 @@ function RecommendationFeedback() {
 			const profiles = await fetchRecommendationFeedbackParticipants(
 				documents.map((document) => document.data().uid),
 			);
-			const blob = new Blob([buildCsv(documents, profiles)], { type: 'text/csv;charset=utf-8' });
+			const blob = new Blob([buildCsv([...documents].reverse(), profiles)], { type: 'text/csv;charset=utf-8' });
 			const url = URL.createObjectURL(blob);
 			const link = document.createElement('a');
 			link.href = url;
