@@ -16,10 +16,18 @@ import DeleteConfirmModal from '../Components/DeleteConfirmModal';
 import PathPanel from '../Path/PathPanel';
 import ViewportHUD from './ViewportHUD';
 import { getPathMinimumDimensions, getPathMinimumScale } from '../Utils/imageSizing';
+import RecommendationFeedbackModal from '../Feedback/RecommendationFeedbackModal';
+import {
+	getEligibleFeedbackGoals,
+	getLegacyFeedbackGoals,
+	sortFeedbackGoalsInReadingOrder,
+} from '../Feedback/recommendationFeedbackUtils';
+import { useAuth } from '../../../firebase/AuthContext';
 
 const CanvasContent = () => {
 	const {
 		canvasRef,
+		canvasId,
 		backgroundImage,
 		backgroundScale,
 		updateBackgroundImage,
@@ -53,6 +61,7 @@ const CanvasContent = () => {
 		isConnecting,
 		isCreatingArrow,
 	} = useCanvas();
+	const { currentUser } = useAuth();
 	const supportsOverflowClip = typeof CSS !== 'undefined' && CSS.supports('overflow', 'clip');
 
 	const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -65,7 +74,22 @@ const CanvasContent = () => {
 	const [substepsRequest, setSubstepsRequest] = React.useState(null);
 	const [substepsFocusRequest, setSubstepsFocusRequest] = React.useState(null);
 	const [activeToolPanel, setActiveToolPanel] = React.useState(null);
+	const [feedbackOpen, setFeedbackOpen] = React.useState(false);
 	const pathAnchorElement = elements.find((element) => element.id === pathAnchorId) ?? null;
+
+	const feedbackGoals = sortFeedbackGoalsInReadingOrder(getEligibleFeedbackGoals(elements));
+	const legacyFeedbackGoals = getLegacyFeedbackGoals(elements);
+	const legacyFeedbackGoalIds = legacyFeedbackGoals.map((element) => element.id).join('|');
+
+	React.useEffect(() => {
+		if (legacyFeedbackGoals.length > 0) {
+			// eslint-disable-next-line no-console
+			console.warn(
+				'[Recommendation feedback] Excluding saved goal paths without a planId:',
+				legacyFeedbackGoalIds,
+			);
+		}
+	}, [legacyFeedbackGoalIds, legacyFeedbackGoals.length]);
 
 	const [isPanning, setIsPanning] = React.useState(false);
 	const [isSpaceDown, setIsSpaceDown] = React.useState(false);
@@ -119,22 +143,20 @@ const CanvasContent = () => {
 	const handleDeleteSelected = React.useCallback(() => {
 		const items = [];
 
-		for (const id of selectedIds) {
+		selectedIds.forEach((id) => {
 			const el = elements.find((e) => e.id === id);
 			if (el) {
 				items.push({ id, type: el.type, label: el.label || null });
-				continue;
+			} else {
+				const conn = connections.find((c) => c.id === id);
+				if (conn) {
+					items.push({ id, type: 'connection', label: conn.label || null });
+				} else {
+					const arrow = arrows.find((a) => a.id === id);
+					if (arrow) items.push({ id, type: 'arrow', label: arrow.label || null });
+				}
 			}
-			const conn = connections.find((c) => c.id === id);
-			if (conn) {
-				items.push({ id, type: 'connection', label: conn.label || null });
-				continue;
-			}
-			const arrow = arrows.find((a) => a.id === id);
-			if (arrow) {
-				items.push({ id, type: 'arrow', label: arrow.label || null });
-			}
-		}
+		});
 
 		const selectedElementIds = new Set(
 			items.filter((i) => ['text', 'image', 'mentor'].includes(i.type)).map((i) => i.id),
@@ -190,7 +212,7 @@ const CanvasContent = () => {
 
 	useEffect(() => {
 		const el = canvasRef.current;
-		if (!el) return;
+		if (!el) return undefined;
 		el.addEventListener('wheel', handleWheel, { passive: false });
 		return () => {
 			if (el) el.removeEventListener('wheel', handleWheel);
@@ -219,6 +241,14 @@ const CanvasContent = () => {
 		setSubstepsRequest(null);
 		setPathOpen(true);
 	}, []);
+
+	const openRecommendationFeedback = () => {
+		setActiveToolPanel(null);
+		setPathOpen(false);
+		setPathAnchorId(null);
+		setSubstepsRequest(null);
+		setFeedbackOpen(true);
+	};
 
 	const openSubstepsForElement = React.useCallback(
 		(elementId, stepId) => {
@@ -624,6 +654,9 @@ const CanvasContent = () => {
 			backgroundRepeat: 'no-repeat',
 		};
 	};
+	let canvasCursor;
+	if (isPanning) canvasCursor = 'grabbing';
+	else if (isSpaceDown) canvasCursor = 'grab';
 
 	return (
 		<div className="relative w-full h-full">
@@ -686,6 +719,16 @@ const CanvasContent = () => {
 				onCloseSubsteps={closeSubstepsReview}
 			/>
 
+			<button
+				type="button"
+				onClick={openRecommendationFeedback}
+				className="absolute bottom-4 right-4 z-50 min-h-[44px] rounded-[10px] bg-[#053254] px-4 text-[15px] font-bold text-white shadow-lg hover:bg-[#0a4a78]"
+				data-ui-element="true"
+				data-export-hide="true"
+			>
+				Give feedback
+			</button>
+
 			{/* Main canvas drawing area - FITS WITHIN AVAILABLE CONTAINER SPACE */}
 			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
 			<div
@@ -695,7 +738,7 @@ const CanvasContent = () => {
 					backgroundColor: backgroundImage ? 'transparent' : '#ffffff', // white background
 					border: '1px solid #d1d5db', // gray-300
 					boxSizing: 'border-box',
-					cursor: isPanning ? 'grabbing' : isSpaceDown ? 'grab' : undefined,
+					cursor: canvasCursor,
 
 					// Apply background image styling
 					...getBackgroundStyle(),
@@ -745,6 +788,16 @@ const CanvasContent = () => {
 					}}
 				/>
 			</div>
+
+			{feedbackOpen && (
+				<RecommendationFeedbackModal
+					canvasId={canvasId}
+					currentUser={currentUser}
+					goals={feedbackGoals}
+					legacyGoalCount={legacyFeedbackGoals.length}
+					onClose={() => setFeedbackOpen(false)}
+				/>
+			)}
 
 			<DeleteConfirmModal
 				open={confirmOpen}

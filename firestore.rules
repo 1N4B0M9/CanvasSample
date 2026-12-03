@@ -66,6 +66,89 @@ service cloud.firestore {
 			allow read, write: if isAdmin();
 		}
 
+		// Recommendation feedback is append-only and private to the submitting user.
+		match /recommendationFeedback/{feedbackId} {
+			allow create: if isSignedIn()
+				&& request.resource.data.keys().hasAll([
+					'uid',
+					'canvasId',
+					'elementId',
+					'planId',
+					'goal',
+					'goalSummary',
+					'stepTitles',
+					'questionSetVersion',
+					'answers',
+					'rating',
+					'status',
+					'createdAt',
+				])
+				&& request.resource.data.keys().hasOnly([
+					'uid',
+					'canvasId',
+					'elementId',
+					'planId',
+					'goal',
+					'goalSummary',
+					'stepTitles',
+					'questionSetVersion',
+					'answers',
+					'rating',
+					'status',
+					'createdAt',
+				])
+				&& request.resource.data.uid == request.auth.uid
+				&& request.resource.data.uid is string
+				&& request.resource.data.elementId is string
+				&& request.resource.data.planId is string
+				&& request.resource.data.goal is string
+				&& request.resource.data.goalSummary is string
+				&& request.resource.data.stepTitles is list
+				&& request.resource.data.questionSetVersion is string
+				&& request.resource.data.answers is map
+				&& request.resource.data.answers.keys().hasOnly([
+					'prior_recommendations',
+					'confidence',
+					'evaluation',
+					'other_recommendations',
+				])
+				&& request.resource.data.answers.prior_recommendations is string
+				&& request.resource.data.answers.prior_recommendations.size() <= 5000
+				&& (
+					request.resource.data.answers.confidence == null
+					|| (
+						request.resource.data.answers.confidence is int
+						&& request.resource.data.answers.confidence >= 1
+						&& request.resource.data.answers.confidence <= 5
+					)
+				)
+				&& request.resource.data.answers.evaluation is string
+				&& request.resource.data.answers.evaluation.size() <= 5000
+				&& request.resource.data.answers.other_recommendations is string
+				&& request.resource.data.answers.other_recommendations.size() <= 5000
+				&& (
+					request.resource.data.rating == null
+					|| (
+						request.resource.data.rating is int
+						&& request.resource.data.rating >= 1
+						&& request.resource.data.rating <= 5
+					)
+				)
+				&& request.resource.data.rating == request.resource.data.answers.confidence
+				&& request.resource.data.status in ['submitted', 'skipped']
+				&& (
+					request.resource.data.status == 'skipped'
+					|| request.resource.data.answers.prior_recommendations.size() > 0
+					|| request.resource.data.answers.confidence != null
+					|| request.resource.data.answers.evaluation.size() > 0
+					|| request.resource.data.answers.other_recommendations.size() > 0
+				)
+				&& request.resource.data.createdAt == request.time;
+
+			allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+			allow update, delete: if false;
+		}
+
 		// Everything else: denied (rules deny by default; this makes it explicit).
 		match /{document=**} {
 			allow read, write: if false;
