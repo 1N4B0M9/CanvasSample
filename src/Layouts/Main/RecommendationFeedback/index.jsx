@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Box } from '@mui/material';
@@ -289,21 +290,29 @@ function buildCsv(documents, profiles) {
 }
 
 function FeedbackDetailsModal({ feedback, onClose }) {
-	return (
+	useEffect(() => {
+		const handleKeyDown = (event) => {
+			if (event.key === 'Escape') onClose();
+		};
+		document.addEventListener('keydown', handleKeyDown);
+		return () => document.removeEventListener('keydown', handleKeyDown);
+	}, [onClose]);
+
+	return createPortal(
 		<div
-			className="fixed inset-0 z-50 flex items-center justify-center bg-[#053254]/50 p-4"
+			className="fixed inset-0 z-[1300] flex items-center justify-center bg-[#053254]/50 p-4"
 			role="presentation"
 			onMouseDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
 		>
 			<div
-				className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-24"
+				className="flex max-h-[calc(100vh-64px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white p-6 shadow-24"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="feedback-details-title"
 			>
-				<div className="flex items-start justify-between gap-4">
+				<div className="flex flex-shrink-0 items-start justify-between gap-4 border-b border-[#D3D3D3] pb-4">
 					<div>
 						<h2 id="feedback-details-title" className="text-[23px] font-bold leading-7 text-[#053254]">
 							Recommendation feedback
@@ -319,97 +328,103 @@ function FeedbackDetailsModal({ feedback, onClose }) {
 					</button>
 				</div>
 
-				<div className="mt-5 grid gap-3 sm:grid-cols-2">
-					<div>
-						<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Participant</p>
-						<p className="mt-1 text-[16px] text-[#111827]">{feedback.participant}</p>
+				<div className="min-h-0 flex-1 overflow-y-auto">
+					<div className="mt-5 grid gap-3 sm:grid-cols-2">
+						<div>
+							<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Participant</p>
+							<p className="mt-1 text-[16px] text-[#111827]">{feedback.participant}</p>
+						</div>
+						<div>
+							<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Status</p>
+							<p className="mt-1 text-[16px] capitalize text-[#111827]">{feedback.status || '—'}</p>
+						</div>
+						<div className="sm:col-span-2">
+							<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Goal</p>
+							<p className="mt-1 text-[16px] text-[#111827]">{feedback.goal || '—'}</p>
+						</div>
 					</div>
-					<div>
-						<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Status</p>
-						<p className="mt-1 text-[16px] capitalize text-[#111827]">{feedback.status || '—'}</p>
-					</div>
-					<div className="sm:col-span-2">
-						<p className="text-[13px] font-bold uppercase tracking-wide text-[#44546A]">Goal</p>
-						<p className="mt-1 text-[16px] text-[#111827]">{feedback.goal || '—'}</p>
-					</div>
-				</div>
 
-				<div className="mt-6 border-t border-[#D3D3D3] pt-5">
-					<h3 className="text-[18px] font-bold text-[#053254]">Answers</h3>
-					<div className="mt-3 flex flex-col gap-4">
-						{RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => (
-							<div key={question.id}>
-								<p className="text-[15px] font-bold text-[#111827]">{question.prompt}</p>
-								<p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#44546A]">
-									{getAnswer(feedback, question.id)}
-									{question.type === 'rating' && feedback.answers?.[question.id] ? ' / 5' : ''}
-								</p>
-							</div>
-						))}
-					</div>
-				</div>
-
-				<div className="mt-6 border-t border-[#D3D3D3] pt-5">
-					<h3 className="text-[18px] font-bold text-[#053254]">Full plan</h3>
-					{feedback.planSteps?.length ? (
+					<div className="mt-6 border-t border-[#D3D3D3] pt-5">
+						<h3 className="text-[18px] font-bold text-[#053254]">Answers</h3>
 						<div className="mt-3 flex flex-col gap-4">
-							{feedback.planSteps.map((step, index) => (
-								<div key={`${feedback.id}-${step.title || 'step'}`} className="rounded-xl border border-[#D3D3D3] bg-[#F7FBFE] p-4">
-									<h4 className="text-[16px] font-bold text-[#053254]">
-										{index + 1}. {step.title || 'Untitled step'}
-									</h4>
-									<p className="mt-2 text-[15px] leading-6 text-[#111827]">
-										<strong>Why:</strong> {step.why || '—'}
+							{RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => (
+								<div key={question.id}>
+									<p className="text-[15px] font-bold text-[#111827]">{question.prompt}</p>
+									<p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#44546A]">
+										{getAnswer(feedback, question.id)}
+										{question.type === 'rating' && feedback.answers?.[question.id] ? ' / 5' : ''}
 									</p>
-									<p className="mt-2 text-[15px] font-bold text-[#053254]">Resources:</p>
-									{step.resources?.length ? (
-										<ul className="mt-1 flex flex-col gap-1 pl-5 text-[14px] leading-5 text-[#44546A]">
-											{step.resources.map((resource) => (
-												<li key={`${resource.name}-${resource.phone}-${resource.url}`}>
-													<span>{resource.name || '—'}</span>
-													<span> · Phone: {resource.phone || '—'}</span>
-													{resource.url ? (
-														<>
-															{' · '}
-															<a
-																href={resource.url}
-																target="_blank"
-																rel="noopener noreferrer"
-																className="text-[#1665c0] underline-offset-2 hover:underline"
-															>
-																{resource.url}
-															</a>
-														</>
-													) : (
-														<span> · URL: —</span>
-													)}
-												</li>
-											))}
-										</ul>
-									) : (
-										<p className="mt-1 text-[14px] text-[#44546A]">None</p>
-									)}
-									{step.substeps?.length > 0 && (
-										<>
-											<p className="mt-3 text-[15px] font-bold text-[#053254]">Substeps:</p>
-											<ul className="mt-1 list-disc space-y-1 pl-5 text-[14px] leading-5 text-[#44546A]">
-												{step.substeps.map((substep) => (
-													<li key={`${substep.title}-${substep.detail}`}>
-														<strong>{substep.title || 'Untitled substep'}</strong>: {substep.detail || '—'}
-													</li>
-												))}
-											</ul>
-										</>
-									)}
 								</div>
 							))}
 						</div>
-					) : (
-						<p className="mt-2 text-[15px] text-[#44546A]">No plan details recorded.</p>
-					)}
+					</div>
+
+					<div className="mt-6 border-t border-[#D3D3D3] pt-5">
+						<h3 className="text-[18px] font-bold text-[#053254]">Full plan</h3>
+						{feedback.planSteps?.length ? (
+							<div className="mt-3 flex flex-col gap-4">
+								{feedback.planSteps.map((step, index) => (
+									<div
+										key={`${feedback.id}-${step.title || 'step'}`}
+										className="rounded-xl border border-[#D3D3D3] bg-[#F7FBFE] p-4"
+									>
+										<h4 className="text-[16px] font-bold text-[#053254]">
+											{index + 1}. {step.title || 'Untitled step'}
+										</h4>
+										<p className="mt-2 text-[15px] leading-6 text-[#111827]">
+											<strong>Why:</strong> {step.why || '—'}
+										</p>
+										<p className="mt-2 text-[15px] font-bold text-[#053254]">Resources:</p>
+										{step.resources?.length ? (
+											<ul className="mt-1 flex flex-col gap-1 pl-5 text-[14px] leading-5 text-[#44546A]">
+												{step.resources.map((resource) => (
+													<li key={`${resource.name}-${resource.phone}-${resource.url}`}>
+														<span>{resource.name || '—'}</span>
+														<span> · Phone: {resource.phone || '—'}</span>
+														{resource.url ? (
+															<>
+																{' · '}
+																<a
+																	href={resource.url}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="text-[#1665c0] underline-offset-2 hover:underline"
+																>
+																	{resource.url}
+																</a>
+															</>
+														) : (
+															<span> · URL: —</span>
+														)}
+													</li>
+												))}
+											</ul>
+										) : (
+											<p className="mt-1 text-[14px] text-[#44546A]">None</p>
+										)}
+										{step.substeps?.length > 0 && (
+											<>
+												<p className="mt-3 text-[15px] font-bold text-[#053254]">Substeps:</p>
+												<ul className="mt-1 list-disc space-y-1 pl-5 text-[14px] leading-5 text-[#44546A]">
+													{step.substeps.map((substep) => (
+														<li key={`${substep.title}-${substep.detail}`}>
+															<strong>{substep.title || 'Untitled substep'}</strong>: {substep.detail || '—'}
+														</li>
+													))}
+												</ul>
+											</>
+										)}
+									</div>
+								))}
+							</div>
+						) : (
+							<p className="mt-2 text-[15px] text-[#44546A]">No plan details recorded.</p>
+						)}
+					</div>
 				</div>
 			</div>
-		</div>
+		</div>,
+		document.body,
 	);
 }
 
