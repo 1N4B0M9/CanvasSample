@@ -17,10 +17,26 @@ const createEmptyAnswers = () =>
 		]),
 	);
 
-const getStepTitles = (path) =>
+const getPlanSteps = (path) =>
 	[...(path?.steps ?? [])]
 		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-		.map((step) => step.title);
+		.map((step) => {
+			const planStep = {
+				title: step.title || '',
+				why: step.why || '',
+				resources: (step.resources ?? []).map((resource) => ({
+					name: resource.name || '',
+					phone: resource.phone || '',
+					url: resource.url || '',
+				})),
+			};
+			const substeps = (step.subpath?.steps ?? []).map((substep) => ({
+				title: substep.title || '',
+				detail: substep.detail || '',
+			}));
+			if (substeps.length > 0) planStep.substeps = substeps;
+			return planStep;
+		});
 
 const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalCount, onClose }) => {
 	const [currentGoalIndex, setCurrentGoalIndex] = useState(0);
@@ -42,7 +58,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const planId = path?.planId;
 	const goal = path?.goal || path?.goalSummary || 'this goal';
 	const [feedbackTitleBeforeGoal, feedbackTitleAfterGoal] = RECOMMENDATION_FEEDBACK_TITLE.split('{goal}');
-	const stepTitles = useMemo(() => getStepTitles(path), [path]);
+	const planSteps = useMemo(() => getPlanSteps(path), [path]);
 
 	const advanceAfterSave = () => {
 		if (currentGoalIndex < goals.length - 1) {
@@ -176,7 +192,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				planId,
 				goal,
 				goalSummary: path?.goalSummary || goal,
-				stepTitles,
+				planSteps,
 				questionSetVersion: RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
 				answers: submittedAnswers,
 				rating: status === 'skipped' ? null : rating,
@@ -497,6 +513,11 @@ RecommendationFeedbackModal.propTypes = {
 					PropTypes.shape({
 						order: PropTypes.number,
 						title: PropTypes.string,
+						why: PropTypes.string,
+						resources: PropTypes.arrayOf(PropTypes.shape({})),
+						subpath: PropTypes.shape({
+							steps: PropTypes.arrayOf(PropTypes.shape({})),
+						}),
 					}),
 				),
 			}),

@@ -129,6 +129,39 @@ function renderTruncatedCell(params) {
 	);
 }
 
+function formatPlanDetails(planSteps) {
+	if (!Array.isArray(planSteps) || planSteps.length === 0) return '';
+
+	return planSteps
+		.map((step, index) => {
+			const lines = [
+				`${index + 1}. ${step.title || 'Untitled step'}`,
+				`   Why: ${step.why || '—'}`,
+				'   Resources:',
+			];
+			if (Array.isArray(step.resources) && step.resources.length > 0) {
+				lines.push(
+					...step.resources.map(
+						(resource) =>
+							`     - Name: ${resource.name || '—'} | Phone: ${resource.phone || '—'} | URL: ${resource.url || '—'}`,
+					),
+				);
+			} else {
+				lines.push('     - None');
+			}
+			if (Array.isArray(step.substeps) && step.substeps.length > 0) {
+				lines.push('   Substeps:');
+				lines.push(
+					...step.substeps.map(
+						(substep) => `     - ${substep.title || 'Untitled substep'}: ${substep.detail || '—'}`,
+					),
+				);
+			}
+			return lines.join('\n');
+		})
+		.join('\n\n');
+}
+
 function FeedbackToolbar({
 	fromDate,
 	toDate,
@@ -228,7 +261,7 @@ function buildCsv(documents, profiles) {
 		'plan_id',
 		'element_id',
 		'canvas_id',
-		'step_titles',
+		'plan_details',
 		'question_set_version',
 		'rating',
 		...ANSWER_COLUMNS,
@@ -247,7 +280,7 @@ function buildCsv(documents, profiles) {
 			feedback.planId,
 			feedback.elementId,
 			feedback.canvasId,
-			Array.isArray(feedback.stepTitles) ? feedback.stepTitles.join(' | ') : '',
+			formatPlanDetails(feedback.planSteps),
 			feedback.questionSetVersion,
 			feedback.rating,
 			...ANSWER_COLUMNS.map((answerId) => feedback.answers?.[answerId] ?? ''),
@@ -319,15 +352,62 @@ function FeedbackDetailsModal({ feedback, onClose }) {
 				</div>
 
 				<div className="mt-6 border-t border-[#D3D3D3] pt-5">
-					<h3 className="text-[18px] font-bold text-[#053254]">Plan step titles</h3>
-					{feedback.stepTitles?.length ? (
-						<ol className="mt-3 list-decimal space-y-1 pl-5 text-[15px] leading-6 text-[#44546A]">
-							{feedback.stepTitles.map((stepTitle) => (
-								<li key={`${feedback.id}-${stepTitle}`}>{stepTitle}</li>
+					<h3 className="text-[18px] font-bold text-[#053254]">Full plan</h3>
+					{feedback.planSteps?.length ? (
+						<div className="mt-3 flex flex-col gap-4">
+							{feedback.planSteps.map((step, index) => (
+								<div key={`${feedback.id}-${step.title || 'step'}`} className="rounded-xl border border-[#D3D3D3] bg-[#F7FBFE] p-4">
+									<h4 className="text-[16px] font-bold text-[#053254]">
+										{index + 1}. {step.title || 'Untitled step'}
+									</h4>
+									<p className="mt-2 text-[15px] leading-6 text-[#111827]">
+										<strong>Why:</strong> {step.why || '—'}
+									</p>
+									<p className="mt-2 text-[15px] font-bold text-[#053254]">Resources:</p>
+									{step.resources?.length ? (
+										<ul className="mt-1 flex flex-col gap-1 pl-5 text-[14px] leading-5 text-[#44546A]">
+											{step.resources.map((resource) => (
+												<li key={`${resource.name}-${resource.phone}-${resource.url}`}>
+													<span>{resource.name || '—'}</span>
+													<span> · Phone: {resource.phone || '—'}</span>
+													{resource.url ? (
+														<>
+															{' · '}
+															<a
+																href={resource.url}
+																target="_blank"
+																rel="noopener noreferrer"
+																className="text-[#1665c0] underline-offset-2 hover:underline"
+															>
+																{resource.url}
+															</a>
+														</>
+													) : (
+														<span> · URL: —</span>
+													)}
+												</li>
+											))}
+										</ul>
+									) : (
+										<p className="mt-1 text-[14px] text-[#44546A]">None</p>
+									)}
+									{step.substeps?.length > 0 && (
+										<>
+											<p className="mt-3 text-[15px] font-bold text-[#053254]">Substeps:</p>
+											<ul className="mt-1 list-disc space-y-1 pl-5 text-[14px] leading-5 text-[#44546A]">
+												{step.substeps.map((substep) => (
+													<li key={`${substep.title}-${substep.detail}`}>
+														<strong>{substep.title || 'Untitled substep'}</strong>: {substep.detail || '—'}
+													</li>
+												))}
+											</ul>
+										</>
+									)}
+								</div>
 							))}
-						</ol>
+						</div>
 					) : (
-						<p className="mt-2 text-[15px] text-[#44546A]">No step titles recorded.</p>
+						<p className="mt-2 text-[15px] text-[#44546A]">No plan details recorded.</p>
 					)}
 				</div>
 			</div>
@@ -348,7 +428,25 @@ FeedbackDetailsModal.propTypes = {
 			evaluation: PropTypes.string,
 			other_recommendations: PropTypes.string,
 		}),
-		stepTitles: PropTypes.arrayOf(PropTypes.string),
+		planSteps: PropTypes.arrayOf(
+			PropTypes.shape({
+				title: PropTypes.string,
+				why: PropTypes.string,
+				resources: PropTypes.arrayOf(
+					PropTypes.shape({
+						name: PropTypes.string,
+						phone: PropTypes.string,
+						url: PropTypes.string,
+					}),
+				),
+				substeps: PropTypes.arrayOf(
+					PropTypes.shape({
+						title: PropTypes.string,
+						detail: PropTypes.string,
+					}),
+				),
+			}),
+		),
 	}).isRequired,
 	onClose: PropTypes.func.isRequired,
 };
