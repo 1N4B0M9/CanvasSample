@@ -1,4 +1,6 @@
 export const RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION = 'v1';
+export const RECOMMENDATION_FEEDBACK_TITLE =
+	'We made a plan for your goal, "{goal}." We want to know what you thought of it.';
 
 export const RECOMMENDATION_FEEDBACK_QUESTIONS = [
 	{

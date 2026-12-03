@@ -4,6 +4,7 @@ import { createRecommendationFeedback, hasSubmittedRecommendationFeedback } from
 import {
 	RECOMMENDATION_FEEDBACK_QUESTIONS,
 	RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
+	RECOMMENDATION_FEEDBACK_TITLE,
 } from './recommendationFeedbackQuestions';
 
 const MAX_WRITTEN_ANSWER_LENGTH = 5000;
@@ -36,6 +37,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const path = goalElement?.path;
 	const planId = path?.planId;
 	const goal = path?.goal || path?.goalSummary || 'this goal';
+	const feedbackTitle = RECOMMENDATION_FEEDBACK_TITLE.replace('{goal}', goal);
 	const stepTitles = useMemo(() => getStepTitles(path), [path]);
 
 	const advanceAfterSave = () => {
@@ -169,7 +171,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				</h2>
 				{goalElement ? (
 					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
-						We recommended {goal} to you, we want to know what you thought of it.
+						{feedbackTitle}
 					</p>
 				) : (
 					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
