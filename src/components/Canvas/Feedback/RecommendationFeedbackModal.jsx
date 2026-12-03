@@ -37,7 +37,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const path = goalElement?.path;
 	const planId = path?.planId;
 	const goal = path?.goal || path?.goalSummary || 'this goal';
-	const feedbackTitle = RECOMMENDATION_FEEDBACK_TITLE.replace('{goal}', goal);
+	const [feedbackTitleBeforeGoal, feedbackTitleAfterGoal] = RECOMMENDATION_FEEDBACK_TITLE.split('{goal}');
 	const stepTitles = useMemo(() => getStepTitles(path), [path]);
 
 	const advanceAfterSave = () => {
@@ -171,7 +171,9 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				</h2>
 				{goalElement ? (
 					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
-						{feedbackTitle}
+						{feedbackTitleBeforeGoal}
+						<strong className="font-extrabold text-[#053254]">{goal}</strong>
+						{feedbackTitleAfterGoal}
 					</p>
 				) : (
 					<p className="mt-1 text-[15px] leading-[22px] text-[#44546A]">
