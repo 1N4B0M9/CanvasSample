@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import { Box } from '@mui/material';
+import { DataGrid } from '@mui/x-data-grid';
+import { Colors } from '../../../constants/Colors';
 import {
 	RECOMMENDATION_FEEDBACK_PAGE_SIZE,
 	countRecommendationFeedback,
@@ -90,6 +93,11 @@ function getFeedbackDate(document) {
 	};
 }
 
+function getAnswer(feedback, answerId) {
+	const answer = feedback.answers?.[answerId];
+	return answer === null || answer === undefined || answer === '' ? '—' : String(answer);
+}
+
 function formatParticipant(feedback, profiles) {
 	const profile = profiles[feedback.uid] || {};
 	return {
@@ -97,12 +105,10 @@ function formatParticipant(feedback, profiles) {
 		participantName: profile.name || '',
 		participantEmail: profile.email || '',
 		participant: profile.name || profile.email || feedback.uid || '—',
+		priorRecommendations: getAnswer(feedback, 'prior_recommendations'),
+		evaluationAnswer: getAnswer(feedback, 'evaluation'),
+		otherRecommendations: getAnswer(feedback, 'other_recommendations'),
 	};
-}
-
-function getAnswer(feedback, answerId) {
-	const answer = feedback.answers?.[answerId];
-	return answer === null || answer === undefined || answer === '' ? '—' : String(answer);
 }
 
 function getCountLabel(countLoading, totalCount) {
@@ -371,6 +377,56 @@ function RecommendationFeedback() {
 
 	const hasNextPage = Boolean(pageCursors[page + 1]);
 	const showEmptyState = !loading && !error && feedbackRows.length === 0;
+	const columns = [
+		{ headerName: 'Date and time', field: 'createdDate', minWidth: 165 },
+		{ headerName: 'Participant', field: 'participant', minWidth: 180, flex: 0.8 },
+		{ headerName: 'Goal', field: 'goal', minWidth: 180, flex: 0.8 },
+		{
+			headerName: 'Status',
+			field: 'status',
+			minWidth: 100,
+			renderCell: (params) => <span className="capitalize">{params.value || '—'}</span>,
+		},
+		{
+			headerName: 'Rating',
+			field: 'rating',
+			minWidth: 80,
+			renderCell: (params) => params.value ?? '—',
+		},
+		{
+			headerName: 'Prior recommendations',
+			field: 'priorRecommendations',
+			minWidth: 220,
+			flex: 1,
+			renderCell: (params) => (
+				<span className="block w-full truncate" title={params.value || '—'}>
+					{params.value || '—'}
+				</span>
+			),
+		},
+		{
+			headerName: 'Evaluation',
+			field: 'evaluationAnswer',
+			minWidth: 220,
+			flex: 1,
+			renderCell: (params) => (
+				<span className="block w-full truncate" title={params.value || '—'}>
+					{params.value || '—'}
+				</span>
+			),
+		},
+		{
+			headerName: 'Other recommendations',
+			field: 'otherRecommendations',
+			minWidth: 220,
+			flex: 1,
+			renderCell: (params) => (
+				<span className="block w-full truncate" title={params.value || '—'}>
+					{params.value || '—'}
+				</span>
+			),
+		},
+	];
 
 	return (
 		<div className="mx-auto max-w-[1500px] px-5 py-8">
@@ -440,66 +496,38 @@ function RecommendationFeedback() {
 					<p className="mt-1 text-[15px] text-[#44546A]">Try widening the From and To dates.</p>
 				</div>
 			) : (
-				<div className="mt-6 overflow-x-auto rounded-xl border border-[#D3D3D3] bg-white shadow-sm">
-					<table className="min-w-[1220px] w-full table-fixed text-left">
-						<caption className="sr-only">Recommendation feedback responses</caption>
-						<thead className="bg-[#ECF4FA] text-[13px] uppercase tracking-wide text-[#053254]">
-							<tr>
-								<th className="w-[155px] px-4 py-3 font-bold">Date and time</th>
-								<th className="w-[180px] px-4 py-3 font-bold">Participant</th>
-								<th className="w-[180px] px-4 py-3 font-bold">Goal</th>
-								<th className="w-[100px] px-4 py-3 font-bold">Status</th>
-								<th className="w-[75px] px-4 py-3 font-bold">Rating</th>
-								<th className="w-[220px] px-4 py-3 font-bold">Prior recommendations</th>
-								<th className="w-[220px] px-4 py-3 font-bold">Evaluation</th>
-								<th className="w-[220px] px-4 py-3 font-bold">Other recommendations</th>
-							</tr>
-						</thead>
-						<tbody className="divide-y divide-[#ECF4FA] text-[15px] text-[#111827]">
-							{loading && (
-								<tr>
-									<td colSpan="8" className="px-4 py-8 text-center text-[#44546A]">
-										Loading feedback…
-									</td>
-								</tr>
-							)}
-							{!loading &&
-								feedbackRows.map((feedback) => (
-									<tr
-										key={feedback.id}
-										role="button"
-										tabIndex={0}
-										onClick={() => setSelectedFeedback(feedback)}
-										onKeyDown={(event) => {
-											if (event.key === 'Enter' || event.key === ' ') {
-												event.preventDefault();
-												setSelectedFeedback(feedback);
-											}
-										}}
-										className="cursor-pointer hover:bg-[#F7FBFE] focus:bg-[#F7FBFE] focus:outline focus:outline-2 focus:outline-[#1665c0]"
-									>
-										<td className="px-4 py-3 align-top text-[14px] text-[#44546A]">{feedback.createdDate}</td>
-										<td className="truncate px-4 py-3 align-top font-bold" title={feedback.participant}>
-											{feedback.participant}
-										</td>
-										<td className="truncate px-4 py-3 align-top" title={feedback.goal}>
-											{feedback.goal || '—'}
-										</td>
-										<td className="px-4 py-3 align-top capitalize">{feedback.status || '—'}</td>
-										<td className="px-4 py-3 align-top">{feedback.rating ?? '—'}</td>
-										<td className="truncate px-4 py-3 align-top" title={getAnswer(feedback, 'prior_recommendations')}>
-											{getAnswer(feedback, 'prior_recommendations')}
-										</td>
-										<td className="truncate px-4 py-3 align-top" title={getAnswer(feedback, 'evaluation')}>
-											{getAnswer(feedback, 'evaluation')}
-										</td>
-										<td className="truncate px-4 py-3 align-top" title={getAnswer(feedback, 'other_recommendations')}>
-											{getAnswer(feedback, 'other_recommendations')}
-										</td>
-									</tr>
-								))}
-						</tbody>
-					</table>
+				<div className="mt-6">
+					<Box
+						sx={{
+							background: Colors.backgroundColor,
+							padding: '1rem',
+							borderRadius: '1rem',
+							boxShadow: 'rgba(0, 0, 0, 0.35) 0px 5px 15px',
+							margin: 'auto',
+							width: '95%',
+						}}
+					>
+						<DataGrid
+							autoHeight
+							rows={feedbackRows}
+							columns={columns}
+							loading={loading}
+							hideFooter
+							disableColumnMenu
+							disableRowSelectionOnClick
+							onRowClick={(params) => setSelectedFeedback(params.row)}
+							sx={{
+								background: '#fff',
+								border: 0,
+								'& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
+									outline: 'none',
+								},
+								'& .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within': {
+									outline: 'none',
+								},
+							}}
+						/>
+					</Box>
 				</div>
 			)}
 

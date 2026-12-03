@@ -73,7 +73,7 @@ const ProfileMenu = ({ isMobile, isCanvas }) => {
 						href: PATHS.resourceManager,
 					},
 					{
-						name: 'Recommendation feedback',
+						name: 'Recommendation Feedback',
 						href: PATHS.recommendationFeedback,
 					},
 				]);
