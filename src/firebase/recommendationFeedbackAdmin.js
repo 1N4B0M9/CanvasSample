@@ -1,18 +1,13 @@
 import {
 	collection,
 	documentId,
-	getCountFromServer,
 	getDocs,
-	limit,
 	orderBy,
 	query,
-	startAfter,
 	Timestamp,
 	where,
 } from 'firebase/firestore';
 import { db } from './firebase';
-
-export const RECOMMENDATION_FEEDBACK_PAGE_SIZE = 25;
 
 const feedbackCollection = collection(db, 'recommendationFeedback');
 
@@ -21,25 +16,6 @@ function feedbackRangeConstraints(from, to) {
 		where('createdAt', '>=', Timestamp.fromDate(from)),
 		where('createdAt', '<', Timestamp.fromDate(to)),
 	];
-}
-
-export async function fetchRecommendationFeedbackPage({ from, to, cursor = null }) {
-	const constraints = [...feedbackRangeConstraints(from, to), orderBy('createdAt', 'desc')];
-	if (cursor) constraints.push(startAfter(cursor));
-	const feedbackQuery = query(...[feedbackCollection, ...constraints, limit(RECOMMENDATION_FEEDBACK_PAGE_SIZE + 1)]);
-	const snapshot = await getDocs(feedbackQuery);
-	const documents = snapshot.docs.slice(0, RECOMMENDATION_FEEDBACK_PAGE_SIZE);
-
-	return {
-		documents,
-		nextCursor: snapshot.docs.length > RECOMMENDATION_FEEDBACK_PAGE_SIZE ? documents[documents.length - 1] : null,
-	};
-}
-
-export async function countRecommendationFeedback({ from, to }) {
-	const countQuery = query(feedbackCollection, ...feedbackRangeConstraints(from, to));
-	const snapshot = await getCountFromServer(countQuery);
-	return snapshot.data().count;
 }
 
 export async function fetchAllRecommendationFeedback({ from, to }) {

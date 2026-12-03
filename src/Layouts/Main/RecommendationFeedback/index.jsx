@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Box } from '@mui/material';
-import { DataGrid } from '@mui/x-data-grid';
+import {
+	DataGrid,
+	GridToolbarColumnsButton,
+	GridToolbarContainer,
+	GridToolbarDensitySelector,
+	GridToolbarFilterButton,
+} from '@mui/x-data-grid';
 import { Colors } from '../../../constants/Colors';
 import {
-	RECOMMENDATION_FEEDBACK_PAGE_SIZE,
-	countRecommendationFeedback,
 	fetchAllRecommendationFeedback,
-	fetchRecommendationFeedbackPage,
 	fetchRecommendationFeedbackParticipants,
 } from '../../../firebase/recommendationFeedbackAdmin';
 import { RECOMMENDATION_FEEDBACK_QUESTIONS, RECOMMENDATION_FEEDBACK_QUESTION_IDS } from '../../../components/Canvas/Feedback/recommendationFeedbackQuestions';
@@ -115,6 +118,96 @@ function getCountLabel(countLoading, totalCount) {
 	if (countLoading) return 'Counting responses…';
 	if (totalCount === null) return '';
 	return `${totalCount} response${totalCount === 1 ? '' : 's'}`;
+}
+
+function renderTruncatedCell(params) {
+	const value = params.value || '—';
+	return (
+		<span className="block w-full truncate" title={value}>
+			{value}
+		</span>
+	);
+}
+
+function FeedbackToolbar({
+	fromDate,
+	toDate,
+	onFromDateChange,
+	onToDateChange,
+	responseCount,
+	countLoading,
+	downloadCsv,
+	csvLoading,
+	hasValidRange,
+	rangeError,
+}) {
+	return (
+		<GridToolbarContainer sx={{ justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+			<div className="flex flex-wrap items-center gap-1">
+				<GridToolbarColumnsButton />
+				<GridToolbarFilterButton />
+				<GridToolbarDensitySelector />
+			</div>
+			<div className="flex flex-wrap items-end justify-end gap-2">
+				<label htmlFor="feedback-from-date" className="flex flex-col text-[12px] font-bold text-[#053254]">
+					From
+					<input
+						id="feedback-from-date"
+						type="date"
+						value={fromDate}
+						onChange={(event) => onFromDateChange(event.target.value)}
+						className="min-h-[36px] rounded border border-[#AAB7C4] px-2 text-[14px] font-normal text-[#111827]"
+					/>
+				</label>
+				<label htmlFor="feedback-to-date" className="flex flex-col text-[12px] font-bold text-[#053254]">
+					To
+					<input
+						id="feedback-to-date"
+						type="date"
+						value={toDate}
+						onChange={(event) => onToDateChange(event.target.value)}
+						className="min-h-[36px] rounded border border-[#AAB7C4] px-2 text-[14px] font-normal text-[#111827]"
+					/>
+				</label>
+				<span className="pb-2 text-[14px] text-[#44546A]">{getCountLabel(countLoading, responseCount)}</span>
+				<button
+					type="button"
+					onClick={downloadCsv}
+					disabled={!hasValidRange || csvLoading}
+					className="min-h-[36px] rounded bg-[#053254] px-3 text-[14px] font-bold text-white hover:bg-[#053254CC] disabled:cursor-not-allowed disabled:opacity-60"
+				>
+					{csvLoading ? 'Preparing CSV…' : 'Download CSV'}
+				</button>
+			</div>
+			{rangeError && <p className="basis-full text-right text-[13px] text-[#B3261E]">{rangeError}</p>}
+		</GridToolbarContainer>
+	);
+}
+
+FeedbackToolbar.propTypes = {
+	fromDate: PropTypes.string.isRequired,
+	toDate: PropTypes.string.isRequired,
+	onFromDateChange: PropTypes.func.isRequired,
+	onToDateChange: PropTypes.func.isRequired,
+	responseCount: PropTypes.number,
+	countLoading: PropTypes.bool.isRequired,
+	downloadCsv: PropTypes.func.isRequired,
+	csvLoading: PropTypes.bool.isRequired,
+	hasValidRange: PropTypes.bool.isRequired,
+	rangeError: PropTypes.string,
+};
+
+FeedbackToolbar.defaultProps = {
+	responseCount: null,
+	rangeError: '',
+};
+
+function FeedbackNoRowsOverlay() {
+	return (
+		<div className="flex h-full items-center justify-center p-8 text-[15px] text-[#44546A]">
+			No responses in this date range.
+		</div>
+	);
 }
 
 function escapeCsvCell(value) {
@@ -265,11 +358,7 @@ function RecommendationFeedback() {
 	const [fromDate, setFromDate] = useState(() => addDays(today, -29));
 	const [toDate, setToDate] = useState(today);
 	const [feedbackRows, setFeedbackRows] = useState([]);
-	const [page, setPage] = useState(0);
-	const [pageCursors, setPageCursors] = useState([]);
-	const [totalCount, setTotalCount] = useState(null);
 	const [loading, setLoading] = useState(false);
-	const [countLoading, setCountLoading] = useState(false);
 	const [csvLoading, setCsvLoading] = useState(false);
 	const [error, setError] = useState('');
 	const [csvError, setCsvError] = useState('');
@@ -277,63 +366,35 @@ function RecommendationFeedback() {
 	const [refreshToken, setRefreshToken] = useState(0);
 	const requestId = useRef(0);
 	const range = useMemo(() => getDateRange(fromDate, toDate), [fromDate, toDate]);
-	const pageCursor = page === 0 ? null : pageCursors[page] || null;
 	let rangeError = '';
 	if (!range && fromDate && toDate) {
 		rangeError = fromDate > toDate ? 'The From date must be on or before the To date.' : 'Enter valid dates to load feedback.';
 	}
 
 	useEffect(() => {
-		setPage(0);
-		setPageCursors([]);
 		setFeedbackRows([]);
 		setSelectedFeedback(null);
 	}, [fromDate, toDate]);
 
 	useEffect(() => {
 		if (!range) {
-			setTotalCount(null);
+			setLoading(false);
 			return undefined;
 		}
 
 		let active = true;
-		setCountLoading(true);
-		countRecommendationFeedback(range)
-			.then((count) => {
-				if (active) setTotalCount(count);
-			})
-			.catch(() => {
-				if (active) setTotalCount(null);
-			})
-			.finally(() => {
-				if (active) setCountLoading(false);
-			});
-
-		return () => {
-			active = false;
-		};
-	}, [range, refreshToken]);
-
-	useEffect(() => {
-		if (!range || (page > 0 && !pageCursor)) return undefined;
 		const currentRequestId = requestId.current + 1;
 		requestId.current = currentRequestId;
-		let active = true;
 		setLoading(true);
 		setError('');
 
-		fetchRecommendationFeedbackPage({ ...range, cursor: pageCursor })
-			.then(async ({ documents, nextCursor }) => {
+		fetchAllRecommendationFeedback(range)
+			.then(async (documents) => {
 				const profiles = await fetchRecommendationFeedbackParticipants(
 					documents.map((document) => document.data().uid),
 				);
 				if (!active || currentRequestId !== requestId.current) return;
 				setFeedbackRows(documents.map((document) => formatParticipant(getFeedbackDate(document), profiles)));
-				setPageCursors((previousCursors) => {
-					const nextCursors = [...previousCursors];
-					nextCursors[page + 1] = nextCursor;
-					return nextCursors;
-				});
 			})
 			.catch((loadError) => {
 				if (active && currentRequestId === requestId.current) {
@@ -348,7 +409,7 @@ function RecommendationFeedback() {
 		return () => {
 			active = false;
 		};
-	}, [page, pageCursor, range, refreshToken]);
+	}, [range, refreshToken]);
 
 	const downloadCsv = useCallback(async () => {
 		if (!range) return;
@@ -375,188 +436,126 @@ function RecommendationFeedback() {
 		}
 	}, [fromDate, range, toDate]);
 
-	const hasNextPage = Boolean(pageCursors[page + 1]);
-	const showEmptyState = !loading && !error && feedbackRows.length === 0;
-	const columns = [
-		{ headerName: 'Date and time', field: 'createdDate', minWidth: 165 },
-		{ headerName: 'Participant', field: 'participant', minWidth: 180, flex: 0.8 },
-		{ headerName: 'Goal', field: 'goal', minWidth: 180, flex: 0.8 },
-		{
-			headerName: 'Status',
-			field: 'status',
-			minWidth: 100,
-			renderCell: (params) => <span className="capitalize">{params.value || '—'}</span>,
-		},
-		{
-			headerName: 'Rating',
-			field: 'rating',
-			minWidth: 80,
-			renderCell: (params) => params.value ?? '—',
-		},
-		{
-			headerName: 'Prior recommendations',
-			field: 'priorRecommendations',
-			minWidth: 220,
-			flex: 1,
-			renderCell: (params) => (
-				<span className="block w-full truncate" title={params.value || '—'}>
-					{params.value || '—'}
-				</span>
-			),
-		},
-		{
-			headerName: 'Evaluation',
-			field: 'evaluationAnswer',
-			minWidth: 220,
-			flex: 1,
-			renderCell: (params) => (
-				<span className="block w-full truncate" title={params.value || '—'}>
-					{params.value || '—'}
-				</span>
-			),
-		},
-		{
-			headerName: 'Other recommendations',
-			field: 'otherRecommendations',
-			minWidth: 220,
-			flex: 1,
-			renderCell: (params) => (
-				<span className="block w-full truncate" title={params.value || '—'}>
-					{params.value || '—'}
-				</span>
-			),
-		},
-	];
+	const columns = useMemo(
+		() => [
+			{ headerName: 'Date and time', field: 'createdDate', minWidth: 165 },
+			{
+				headerName: 'Participant',
+				field: 'participant',
+				minWidth: 180,
+				flex: 0.8,
+				renderCell: renderTruncatedCell,
+			},
+			{ headerName: 'Goal', field: 'goal', minWidth: 180, flex: 0.8, renderCell: renderTruncatedCell },
+			{
+				headerName: 'Status',
+				field: 'status',
+				minWidth: 100,
+				renderCell: (params) => <span className="capitalize">{params.value || '—'}</span>,
+			},
+			{
+				headerName: 'Rating',
+				field: 'rating',
+				minWidth: 80,
+				renderCell: (params) => params.value ?? '—',
+			},
+			{
+				headerName: 'Prior recommendations',
+				field: 'priorRecommendations',
+				minWidth: 220,
+				flex: 1,
+				renderCell: renderTruncatedCell,
+			},
+			{
+				headerName: 'Evaluation',
+				field: 'evaluationAnswer',
+				minWidth: 220,
+				flex: 1,
+				renderCell: renderTruncatedCell,
+			},
+			{
+				headerName: 'Other recommendations',
+				field: 'otherRecommendations',
+				minWidth: 220,
+				flex: 1,
+				renderCell: renderTruncatedCell,
+			},
+		],
+		[],
+	);
+	const responseCount = loading ? null : feedbackRows.length;
 
 	return (
-		<div className="mx-auto max-w-[1500px] px-5 py-8">
-			<div className="flex flex-wrap items-start justify-between gap-4">
-				<div>
-					<h1 className="text-[28px] font-bold leading-9 text-[#053254]">Recommendation feedback</h1>
-					<p className="mt-1 text-[16px] leading-6 text-[#44546A]">
-						Review feedback submitted about AI-generated goal plans.
-					</p>
-				</div>
-				<button
-					type="button"
-					onClick={downloadCsv}
-					disabled={!range || csvLoading}
-					className="min-h-[44px] rounded-[10px] bg-[#053254] px-5 text-[16px] font-bold text-white hover:bg-[#053254CC] disabled:cursor-not-allowed disabled:opacity-60"
-				>
-					{csvLoading ? 'Preparing CSV…' : 'Download CSV'}
-				</button>
+		<div style={{ padding: '1rem', marginTop: '3rem' }}>
+			<div className="mx-auto max-w-[1500px] px-5 py-8">
+				<h1 className="text-[28px] font-bold leading-9 text-[#053254]">Recommendation feedback</h1>
+				<p className="mt-1 text-[16px] leading-6 text-[#44546A]">
+					Review feedback submitted about AI-generated goal plans.
+				</p>
+				{error && (
+					<div className="mt-4 rounded-xl bg-[#FDF2F2] p-4 text-[16px] text-[#B3261E]">
+						{error}
+						<button
+							type="button"
+							onClick={() => setRefreshToken((currentToken) => currentToken + 1)}
+							className="ml-2 font-bold underline"
+						>
+							Try again
+						</button>
+					</div>
+				)}
+				{csvError && <p className="mt-4 rounded-xl bg-[#FDF2F2] p-4 text-[15px] text-[#B3261E]">{csvError}</p>}
 			</div>
-
-			<section className="mt-6 rounded-xl border border-[#D3D3D3] bg-white p-5 shadow-sm" aria-label="Feedback filters">
-				<div className="flex flex-wrap items-end gap-4">
-						<label htmlFor="feedback-from-date" className="flex flex-col gap-1 text-[15px] font-bold text-[#053254]">
-						From
-						<input
-								id="feedback-from-date"
-							type="date"
-							value={fromDate}
-							onChange={(event) => setFromDate(event.target.value)}
-							className="min-h-[42px] rounded-lg border border-[#AAB7C4] px-3 font-normal text-[#111827]"
-						/>
-					</label>
-						<label htmlFor="feedback-to-date" className="flex flex-col gap-1 text-[15px] font-bold text-[#053254]">
-						To
-						<input
-								id="feedback-to-date"
-							type="date"
-							value={toDate}
-							onChange={(event) => setToDate(event.target.value)}
-							className="min-h-[42px] rounded-lg border border-[#AAB7C4] px-3 font-normal text-[#111827]"
-						/>
-					</label>
-					<div className="pb-2 text-[15px] text-[#44546A]">
-						{getCountLabel(countLoading, totalCount)}
-					</div>
-				</div>
-				{rangeError && <p className="mt-3 text-[15px] text-[#B3261E]">{rangeError}</p>}
-			</section>
-
-			{error && (
-				<div className="mt-4 rounded-xl bg-[#FDF2F2] p-4 text-[16px] text-[#B3261E]">
-					{error}
-					<button
-						type="button"
-						onClick={() => setRefreshToken((currentToken) => currentToken + 1)}
-						className="ml-2 font-bold underline"
-					>
-						Try again
-					</button>
-				</div>
-			)}
-			{csvError && <p className="mt-4 rounded-xl bg-[#FDF2F2] p-4 text-[15px] text-[#B3261E]">{csvError}</p>}
-
-			{showEmptyState ? (
-				<div className="mt-6 rounded-xl border border-dashed border-[#AAB7C4] bg-white p-10 text-center">
-					<p className="text-[17px] font-bold text-[#053254]">No responses in this date range.</p>
-					<p className="mt-1 text-[15px] text-[#44546A]">Try widening the From and To dates.</p>
-				</div>
-			) : (
-				<div className="mt-6">
-					<Box
-						sx={{
-							background: Colors.backgroundColor,
-							padding: '1rem',
-							borderRadius: '1rem',
-							boxShadow: 'rgba(0, 0, 0, 0.35) 0px 5px 15px',
-							margin: 'auto',
-							width: '95%',
-						}}
-					>
-						<DataGrid
-							autoHeight
-							rows={feedbackRows}
-							columns={columns}
-							loading={loading}
-							hideFooter
-							disableColumnMenu
-							disableRowSelectionOnClick
-							onRowClick={(params) => setSelectedFeedback(params.row)}
-							sx={{
-								background: '#fff',
-								border: 0,
-								'& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
-									outline: 'none',
-								},
-								'& .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within': {
-									outline: 'none',
-								},
-							}}
-						/>
-					</Box>
-				</div>
-			)}
-
-			{!showEmptyState && (
-				<div className="mt-4 flex items-center justify-between gap-4">
-					<p className="text-[14px] text-[#44546A]">
-						Page {page + 1} · {RECOMMENDATION_FEEDBACK_PAGE_SIZE} responses per page
-					</p>
-					<div className="flex gap-2">
-						<button
-							type="button"
-							disabled={page === 0 || loading}
-							onClick={() => setPage((currentPage) => currentPage - 1)}
-							className="min-h-[42px] rounded-lg border border-[#053254] px-4 text-[15px] font-bold text-[#053254] hover:bg-[#ECF4FA] disabled:cursor-not-allowed disabled:opacity-40"
-						>
-							Previous
-						</button>
-						<button
-							type="button"
-							disabled={!hasNextPage || loading}
-							onClick={() => setPage((currentPage) => currentPage + 1)}
-							className="min-h-[42px] rounded-lg bg-[#053254] px-4 text-[15px] font-bold text-white hover:bg-[#053254CC] disabled:cursor-not-allowed disabled:opacity-40"
-						>
-							Next
-						</button>
-					</div>
-				</div>
-			)}
-
+			<Box
+				sx={{
+					background: Colors.backgroundColor,
+					padding: '1rem',
+					marginTop: '10rem',
+					height: 'auto',
+					borderRadius: '1rem',
+					boxShadow: 'rgba(0, 0, 0, 0.35) 0px 5px 15px',
+					margin: 'auto',
+					width: '95%',
+				}}
+			>
+				<DataGrid
+					autoHeight
+					rows={feedbackRows}
+					columns={columns}
+					loading={loading}
+					initialState={{
+						pagination: {
+							paginationModel: { page: 0, pageSize: 25 },
+						},
+					}}
+					pageSizeOptions={[10, 25, 50]}
+					components={{
+						Toolbar: FeedbackToolbar,
+						NoRowsOverlay: FeedbackNoRowsOverlay,
+					}}
+					componentsProps={{
+						toolbar: {
+							fromDate,
+							toDate,
+							onFromDateChange: setFromDate,
+							onToDateChange: setToDate,
+							responseCount,
+							countLoading: loading,
+							downloadCsv,
+							csvLoading,
+							hasValidRange: Boolean(range),
+							rangeError,
+						},
+					}}
+					disableRowSelectionOnClick
+					onRowClick={(params) => setSelectedFeedback(params.row)}
+					sx={{
+						'&.css-1knaqv7-MuiButtonBase-root-MuiButton-root': {
+							color: '#000',
+						},
+					}}
+				/>
+			</Box>
 			{selectedFeedback && <FeedbackDetailsModal feedback={selectedFeedback} onClose={() => setSelectedFeedback(null)} />}
 		</div>
 	);
