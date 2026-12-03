@@ -146,6 +146,7 @@ service cloud.firestore {
 				&& request.resource.data.createdAt == request.time;
 
 			allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+			allow read: if isAdmin();
 			allow update, delete: if false;
 		}
 

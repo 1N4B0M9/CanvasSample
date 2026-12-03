@@ -20,6 +20,7 @@ import QuestionDisplay from './Layouts/Main/FAQ/QuestionDisplay/index';
 import AddQuizQuestions from './pages/AddQuizQuestions';
 import Canvas from './pages/Canvas';
 import ResourceManager from './pages/ResourceManager';
+import RecommendationFeedback from './pages/RecommendationFeedback';
 
 const components = {
 	home: Home,
@@ -42,6 +43,7 @@ const components = {
 	updateVideo: UpdateVideo,
 	helpManager: HelpManager,
 	resourceManager: ResourceManager,
+	recommendationFeedback: RecommendationFeedback,
 	addQuizQuestions: AddQuizQuestions,
 	futureEnvisioning: Canvas,
 };
