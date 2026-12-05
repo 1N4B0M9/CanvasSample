@@ -6,6 +6,7 @@ import {
 	RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
 	RECOMMENDATION_FEEDBACK_TITLE,
 } from './recommendationFeedbackQuestions';
+import useFeedbackDialogFocus from './useFeedbackDialogFocus';
 
 const MAX_WRITTEN_ANSWER_LENGTH = 5000;
 
@@ -17,10 +18,26 @@ const createEmptyAnswers = () =>
 		]),
 	);
 
-const getStepTitles = (path) =>
+const getPlanSteps = (path) =>
 	[...(path?.steps ?? [])]
 		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-		.map((step) => step.title);
+		.map((step) => {
+			const planStep = {
+				title: step.title || '',
+				why: step.why || '',
+				resources: (step.resources ?? []).map((resource) => ({
+					name: resource.name || '',
+					phone: resource.phone || '',
+					url: resource.url || '',
+				})),
+			};
+			const substeps = (step.subpath?.steps ?? []).map((substep) => ({
+				title: substep.title || '',
+				detail: substep.detail || '',
+			}));
+			if (substeps.length > 0) planStep.substeps = substeps;
+			return planStep;
+		});
 
 const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalCount, onClose }) => {
 	const [currentGoalIndex, setCurrentGoalIndex] = useState(0);
@@ -34,7 +51,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const [saveError, setSaveError] = useState('');
 	const [failedAction, setFailedAction] = useState(null);
 	const dialogRef = useRef(null);
-	const previousFocusRef = useRef(null);
 	const lookupRequestRef = useRef(0);
 	const mountedRef = useRef(true);
 	const goalElement = goals[currentGoalIndex] ?? null;
@@ -42,7 +58,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const planId = path?.planId;
 	const goal = path?.goal || path?.goalSummary || 'this goal';
 	const [feedbackTitleBeforeGoal, feedbackTitleAfterGoal] = RECOMMENDATION_FEEDBACK_TITLE.split('{goal}');
-	const stepTitles = useMemo(() => getStepTitles(path), [path]);
+	const planSteps = useMemo(() => getPlanSteps(path), [path]);
 
 	const advanceAfterSave = () => {
 		if (currentGoalIndex < goals.length - 1) {
@@ -87,51 +103,19 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		checkPreviousFeedback();
 	}, [checkPreviousFeedback]);
 
-	useEffect(() => {
-		previousFocusRef.current = document.activeElement;
-		mountedRef.current = true;
-		const firstFocusable = dialogRef.current?.querySelector(
-			'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-		);
-		firstFocusable?.focus();
-		return () => {
+	useEffect(
+		() => () => {
 			mountedRef.current = false;
 			lookupRequestRef.current += 1;
-			if (previousFocusRef.current instanceof HTMLElement && document.contains(previousFocusRef.current)) {
-				previousFocusRef.current.focus();
-			}
-		};
-	}, []);
+		},
+		[],
+	);
 
-	useEffect(() => {
-		const handleKeyDown = (event) => {
-			if (event.key === 'Escape' && !saving) {
-				onClose();
-				return;
-			}
-			if (event.key !== 'Tab' || !dialogRef.current) return;
-			const focusable = [...dialogRef.current.querySelectorAll(
-				'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-			)];
-			if (!focusable.length) {
-				event.preventDefault();
-				return;
-			}
-			const first = focusable[0];
-			const last = focusable[focusable.length - 1];
-			if (event.shiftKey && document.activeElement === first) {
-				event.preventDefault();
-				last.focus();
-			} else if (!event.shiftKey && document.activeElement === last) {
-				event.preventDefault();
-				first.focus();
-			}
-		};
-		document.addEventListener('keydown', handleKeyDown);
-		return () => {
-			document.removeEventListener('keydown', handleKeyDown);
-		};
-	}, [onClose, saving]);
+	useFeedbackDialogFocus({
+		dialogRef,
+		onClose,
+		closeDisabled: saving,
+	});
 
 	const updateWrittenAnswer = (questionId, value) => {
 		setAnswers((previous) => ({ ...previous, [questionId]: value }));
@@ -176,7 +160,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				planId,
 				goal,
 				goalSummary: path?.goalSummary || goal,
-				stepTitles,
+				planSteps,
 				questionSetVersion: RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
 				answers: submittedAnswers,
 				rating: status === 'skipped' ? null : rating,
@@ -497,6 +481,11 @@ RecommendationFeedbackModal.propTypes = {
 					PropTypes.shape({
 						order: PropTypes.number,
 						title: PropTypes.string,
+						why: PropTypes.string,
+						resources: PropTypes.arrayOf(PropTypes.shape({})),
+						subpath: PropTypes.shape({
+							steps: PropTypes.arrayOf(PropTypes.shape({})),
+						}),
 					}),
 				),
 			}),

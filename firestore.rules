@@ -76,7 +76,7 @@ service cloud.firestore {
 					'planId',
 					'goal',
 					'goalSummary',
-					'stepTitles',
+					'planSteps',
 					'questionSetVersion',
 					'answers',
 					'rating',
@@ -90,7 +90,7 @@ service cloud.firestore {
 					'planId',
 					'goal',
 					'goalSummary',
-					'stepTitles',
+					'planSteps',
 					'questionSetVersion',
 					'answers',
 					'rating',
@@ -103,7 +103,8 @@ service cloud.firestore {
 				&& request.resource.data.planId is string
 				&& request.resource.data.goal is string
 				&& request.resource.data.goalSummary is string
-				&& request.resource.data.stepTitles is list
+				&& request.resource.data.planSteps is list
+				&& request.resource.data.planSteps.size() <= 30
 				&& request.resource.data.questionSetVersion is string
 				&& request.resource.data.answers is map
 				&& request.resource.data.answers.keys().hasOnly([
@@ -146,6 +147,7 @@ service cloud.firestore {
 				&& request.resource.data.createdAt == request.time;
 
 			allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+			allow read: if isAdmin();
 			allow update, delete: if false;
 		}
 
