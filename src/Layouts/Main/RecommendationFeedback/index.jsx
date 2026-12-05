@@ -10,6 +10,7 @@ import {
 	GridToolbarFilterButton,
 } from '@mui/x-data-grid';
 import { Colors } from '../../../constants/Colors';
+import useFeedbackDialogFocus from '../../../components/Canvas/Feedback/useFeedbackDialogFocus';
 import {
 	fetchAllRecommendationFeedback,
 	fetchRecommendationFeedbackParticipants,
@@ -289,14 +290,15 @@ function buildCsv(documents, profiles) {
 	return `\uFEFF${[headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-function FeedbackDetailsModal({ feedback, onClose }) {
-	useEffect(() => {
-		const handleKeyDown = (event) => {
-			if (event.key === 'Escape') onClose();
-		};
-		document.addEventListener('keydown', handleKeyDown);
-		return () => document.removeEventListener('keydown', handleKeyDown);
-	}, [onClose]);
+function FeedbackDetailsModal({ feedback, onClose, getRestoreFocusElement }) {
+	const dialogRef = useRef(null);
+	const restoreFocusElement = getRestoreFocusElement();
+
+	useFeedbackDialogFocus({
+		dialogRef,
+		onClose,
+		restoreFocusElement,
+	});
 
 	return createPortal(
 		<div
@@ -307,6 +309,7 @@ function FeedbackDetailsModal({ feedback, onClose }) {
 			}}
 		>
 			<div
+				ref={dialogRef}
 				className="flex max-h-[calc(100vh-64px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white p-6 shadow-24"
 				role="dialog"
 				aria-modal="true"
@@ -462,6 +465,7 @@ FeedbackDetailsModal.propTypes = {
 		),
 	}).isRequired,
 	onClose: PropTypes.func.isRequired,
+	getRestoreFocusElement: PropTypes.func.isRequired,
 };
 
 function RecommendationFeedback() {
@@ -474,6 +478,7 @@ function RecommendationFeedback() {
 	const [error, setError] = useState('');
 	const [csvError, setCsvError] = useState('');
 	const [selectedFeedback, setSelectedFeedback] = useState(null);
+	const feedbackTriggerRef = useRef(null);
 	const [refreshToken, setRefreshToken] = useState(0);
 	const requestId = useRef(0);
 	const range = useMemo(() => getDateRange(fromDate, toDate), [fromDate, toDate]);
@@ -659,7 +664,10 @@ function RecommendationFeedback() {
 						},
 					}}
 					disableRowSelectionOnClick
-					onRowClick={(params) => setSelectedFeedback(params.row)}
+					onRowClick={(params, event) => {
+						feedbackTriggerRef.current = event.currentTarget;
+						setSelectedFeedback(params.row);
+					}}
 					sx={{
 						'&.css-1knaqv7-MuiButtonBase-root-MuiButton-root': {
 							color: '#000',
@@ -667,7 +675,13 @@ function RecommendationFeedback() {
 					}}
 				/>
 			</Box>
-			{selectedFeedback && <FeedbackDetailsModal feedback={selectedFeedback} onClose={() => setSelectedFeedback(null)} />}
+			{selectedFeedback && (
+				<FeedbackDetailsModal
+					feedback={selectedFeedback}
+					onClose={() => setSelectedFeedback(null)}
+					getRestoreFocusElement={() => feedbackTriggerRef.current}
+				/>
+			)}
 		</div>
 	);
 }
