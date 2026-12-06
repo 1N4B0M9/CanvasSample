@@ -15,10 +15,39 @@ import {
 	fetchAllRecommendationFeedback,
 	fetchRecommendationFeedbackParticipants,
 } from '../../../firebase/recommendationFeedbackAdmin';
-import { RECOMMENDATION_FEEDBACK_QUESTIONS, RECOMMENDATION_FEEDBACK_QUESTION_IDS } from '../../../components/Canvas/Feedback/recommendationFeedbackQuestions';
+import { RECOMMENDATION_FEEDBACK_QUESTIONS } from '../../../components/Canvas/Feedback/recommendationFeedbackQuestions';
 
 const NEW_YORK_TIME_ZONE = 'America/New_York';
-const ANSWER_COLUMNS = RECOMMENDATION_FEEDBACK_QUESTION_IDS;
+const V1_RECOMMENDATION_FEEDBACK_QUESTIONS = [
+	{
+		id: 'prior_recommendations',
+		type: 'written',
+		prompt: 'Have you seen recommendations like these before? If not, what seems new to you?',
+	},
+	{
+		id: 'confidence',
+		type: 'rating',
+		prompt: 'How confident are you that this would help you?',
+	},
+	{
+		id: 'evaluation',
+		type: 'written',
+		prompt: 'How would you evaluate this?',
+	},
+	{
+		id: 'other_recommendations',
+		type: 'written',
+		prompt: 'What other recommendations would help you with this goal?',
+	},
+];
+const QUESTION_SETS = {
+	v1: V1_RECOMMENDATION_FEEDBACK_QUESTIONS,
+	v2: RECOMMENDATION_FEEDBACK_QUESTIONS,
+};
+
+function getQuestionsForVersion(version) {
+	return QUESTION_SETS[version] || RECOMMENDATION_FEEDBACK_QUESTIONS;
+}
 
 function getDateTimeParts(date) {
 	const parts = new Intl.DateTimeFormat('en-US', {
@@ -252,6 +281,12 @@ function escapeCsvCell(value) {
 }
 
 function buildCsv(documents, profiles) {
+	const versions = [...new Set(documents.map((document) => document.data().questionSetVersion).filter(Boolean))];
+	if (versions.length === 0) versions.push('v2');
+	const questionColumns = versions.flatMap((version) =>
+		getQuestionsForVersion(version).map((question) => ({ question, version })),
+	);
+	const includeVersionInHeader = versions.length > 1;
 	const headers = [
 		'created_at_eastern',
 		'uid',
@@ -265,7 +300,9 @@ function buildCsv(documents, profiles) {
 		'board',
 		'plan_details',
 		'question_set_version',
-		...ANSWER_COLUMNS,
+		...questionColumns.map(({ question, version }) =>
+			includeVersionInHeader ? `${question.prompt} (${version})` : question.prompt,
+		),
 	];
 	const rows = documents.map((document) => {
 		const feedback = document.data();
@@ -283,7 +320,9 @@ function buildCsv(documents, profiles) {
 			Number.isFinite(Number(feedback.canvasId)) ? Number(feedback.canvasId) + 1 : '',
 			formatPlanDetails(feedback.planSteps),
 			feedback.questionSetVersion,
-			...ANSWER_COLUMNS.map((answerId) => feedback.answers?.[answerId] ?? ''),
+			...questionColumns.map(({ question, version }) =>
+				feedback.questionSetVersion === version ? (feedback.answers?.[question.id] ?? '') : '',
+			),
 		];
 	});
 
@@ -350,7 +389,7 @@ function FeedbackDetailsModal({ feedback, onClose, getRestoreFocusElement }) {
 					<div className="mt-6 border-t border-[#D3D3D3] pt-5">
 						<h3 className="text-[18px] font-bold text-[#053254]">Answers</h3>
 						<div className="mt-3 flex flex-col gap-4">
-							{RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => (
+							{getQuestionsForVersion(feedback.questionSetVersion).map((question) => (
 								<div key={question.id}>
 									<p className="text-[15px] font-bold text-[#111827]">{question.prompt}</p>
 									<p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#44546A]">
