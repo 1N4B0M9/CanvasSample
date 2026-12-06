@@ -427,7 +427,7 @@ const CanvasElement = ({
 									className={
 										hasPathStack
 											? `flex h-7 w-7 items-center justify-center rounded bg-white p-1 shadow hover:bg-gray-100 ${
-													isPathExpanded ? 'text-red-500' : ''
+													isPathExpanded ? 'text-lg text-red-500' : ''
 												}`
 											: 'flex-none whitespace-nowrap rounded-full bg-[#053254] px-4 py-2 text-[15px] font-bold text-white shadow hover:bg-[#0a4a78]'
 									}
@@ -478,7 +478,7 @@ const CanvasElement = ({
 									</button>
 
 									<button
-										className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 text-red-500 shadow hover:bg-gray-100"
+										className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 text-lg text-red-500 shadow hover:bg-gray-100"
 										onClick={(e) => {
 											e.stopPropagation();
 											onDelete(element.id);
