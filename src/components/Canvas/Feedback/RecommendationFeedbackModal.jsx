@@ -104,9 +104,12 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	}, [checkPreviousFeedback]);
 
 	useEffect(
-		() => () => {
-			mountedRef.current = false;
-			lookupRequestRef.current += 1;
+		() => {
+			mountedRef.current = true;
+			return () => {
+				mountedRef.current = false;
+				lookupRequestRef.current += 1;
+			};
 		},
 		[],
 	);
