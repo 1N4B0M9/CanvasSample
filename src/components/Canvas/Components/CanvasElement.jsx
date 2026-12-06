@@ -483,6 +483,8 @@ const CanvasElement = ({
 											e.stopPropagation();
 											onDelete(element.id);
 										}}
+										title="Delete element"
+										aria-label="Delete element"
 									>
 										×
 									</button>
