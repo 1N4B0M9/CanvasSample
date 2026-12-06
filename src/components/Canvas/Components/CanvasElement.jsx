@@ -426,7 +426,9 @@ const CanvasElement = ({
 									type="button"
 									className={
 										hasPathStack
-											? 'flex-none whitespace-nowrap rounded bg-white p-1 shadow hover:bg-gray-100'
+											? `flex-none whitespace-nowrap rounded bg-white p-1 shadow hover:bg-gray-100 ${
+													isPathExpanded ? 'text-red-500' : ''
+												}`
 											: 'flex-none whitespace-nowrap rounded-full bg-[#053254] px-4 py-2 text-[15px] font-bold text-white shadow hover:bg-[#0a4a78]'
 									}
 									onClick={(e) => {
