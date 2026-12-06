@@ -1,4 +1,4 @@
-export const RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION = 'v1';
+export const RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION = 'v2';
 export const RECOMMENDATION_FEEDBACK_TITLE =
 	'We made a plan for your goal, "{goal}." We want to know what you thought of it.';
 
@@ -6,12 +6,12 @@ export const RECOMMENDATION_FEEDBACK_QUESTIONS = [
 	{
 		id: 'prior_recommendations',
 		type: 'written',
-		prompt: 'Have you seen recommendations like these before? If not, what seems new to you?',
+		prompt: 'Have you seen recommendations like these before? If not, what seemed new to you?',
 	},
 	{
 		id: 'confidence',
 		type: 'rating',
-		prompt: 'How confident are you that this would help you?',
+		prompt: 'How confident do you feel that this will be helpful?',
 		minLabel: 'Not at all confident',
 		maxLabel: 'Very confident',
 		min: 1,
@@ -20,7 +20,7 @@ export const RECOMMENDATION_FEEDBACK_QUESTIONS = [
 	{
 		id: 'evaluation',
 		type: 'written',
-		prompt: 'How would you evaluate this?',
+		prompt: 'How will you evaluate the impact of these recommendations?',
 	},
 	{
 		id: 'other_recommendations',
