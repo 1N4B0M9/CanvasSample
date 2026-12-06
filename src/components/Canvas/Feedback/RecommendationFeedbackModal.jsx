@@ -9,6 +9,13 @@ import {
 import useFeedbackDialogFocus from './useFeedbackDialogFocus';
 
 const MAX_WRITTEN_ANSWER_LENGTH = 5000;
+const CONFIDENCE_LABELS = {
+	1: 'Not at all confident',
+	2: 'Slightly confident',
+	3: 'Moderately confident',
+	4: 'Confident',
+	5: 'Very confident',
+};
 
 const createEmptyAnswers = () =>
 	Object.fromEntries(
@@ -104,9 +111,12 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	}, [checkPreviousFeedback]);
 
 	useEffect(
-		() => () => {
-			mountedRef.current = false;
-			lookupRequestRef.current += 1;
+		() => {
+			mountedRef.current = true;
+			return () => {
+				mountedRef.current = false;
+				lookupRequestRef.current += 1;
+			};
 		},
 		[],
 	);
@@ -303,29 +313,31 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				<div key={question.id} className="flex flex-col gap-2">
 					<p className="text-[16px] font-bold leading-6 text-[#053254]">{question.prompt}</p>
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="text-[13px] text-[#44546A]">{question.minLabel}</span>
-						<div className="flex gap-1" role="group" aria-label={question.prompt}>
+						<div className="grid w-full grid-cols-5 gap-1" role="group" aria-label={question.prompt}>
 							{Array.from({ length: question.max - question.min + 1 }, (_, index) => {
 								const value = question.min + index;
 								return (
-									<button
-										key={value}
-										type="button"
-										onClick={() => updateRating(value)}
-										aria-label={`${value} out of 5`}
-										aria-pressed={rating === value}
-										className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-[16px] font-bold ${
-											rating === value
-												? 'border-[#053254] bg-[#053254] text-white'
-												: 'border-[#D3D3D3] bg-white text-[#053254] hover:bg-[#ECF4FA]'
-										}`}
-									>
-										{value}
-									</button>
+									<div key={value} className="flex min-w-0 flex-col items-center gap-1">
+										<button
+											type="button"
+											onClick={() => updateRating(value)}
+											aria-label={`${value} out of 5: ${CONFIDENCE_LABELS[value]}`}
+											aria-pressed={rating === value}
+											className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-[16px] font-bold ${
+												rating === value
+													? 'border-[#053254] bg-[#053254] text-white'
+													: 'border-[#D3D3D3] bg-white text-[#053254] hover:bg-[#ECF4FA]'
+											}`}
+										>
+											{value}
+										</button>
+										<span className="w-full break-words text-center text-[11px] leading-4 text-[#44546A]">
+											{CONFIDENCE_LABELS[value]}
+										</span>
+									</div>
 								);
 							})}
 						</div>
-						<span className="text-[13px] text-[#44546A]">{question.maxLabel}</span>
 					</div>
 				</div>
 			);

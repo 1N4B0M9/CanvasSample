@@ -426,7 +426,9 @@ const CanvasElement = ({
 									type="button"
 									className={
 										hasPathStack
-											? 'flex-none whitespace-nowrap rounded bg-white p-1 shadow hover:bg-gray-100'
+											? `flex h-7 w-7 items-center justify-center rounded bg-white p-1 shadow hover:bg-gray-100 ${
+													isPathExpanded ? 'text-lg text-red-500' : ''
+												}`
 											: 'flex-none whitespace-nowrap rounded-full bg-[#053254] px-4 py-2 text-[15px] font-bold text-white shadow hover:bg-[#0a4a78]'
 									}
 									onClick={(e) => {
@@ -445,7 +447,7 @@ const CanvasElement = ({
 							{hasPathStack && !isPathExpanded && (
 								<button
 									type="button"
-									className="rounded bg-white p-1 shadow hover:bg-gray-100"
+									className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 shadow hover:bg-gray-100"
 									onClick={(e) => {
 										e.stopPropagation();
 										onOpenPanel?.('', element.id);
@@ -460,7 +462,7 @@ const CanvasElement = ({
 							{!isPathExpanded && (
 								<>
 									<button
-										className="p-1 bg-white rounded shadow hover:bg-gray-100"
+										className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 shadow hover:bg-gray-100"
 										onClick={handleStartConnection}
 										title="Connect to another element"
 									>
@@ -468,7 +470,7 @@ const CanvasElement = ({
 									</button>
 
 									<button
-										className="p-1 bg-white rounded shadow hover:bg-gray-100"
+										className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 shadow hover:bg-gray-100"
 										onClick={handleStartArrow}
 										title="Create arrow to another element"
 									>
@@ -476,11 +478,13 @@ const CanvasElement = ({
 									</button>
 
 									<button
-										className="p-1 bg-white rounded shadow hover:bg-gray-100 text-red-500"
+										className="flex h-7 w-7 items-center justify-center rounded bg-white p-1 text-lg text-red-500 shadow hover:bg-gray-100"
 										onClick={(e) => {
 											e.stopPropagation();
 											onDelete(element.id);
 										}}
+										title="Delete element"
+										aria-label="Delete element"
 									>
 										×
 									</button>
