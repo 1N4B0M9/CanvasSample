@@ -18,36 +18,6 @@ import {
 import { RECOMMENDATION_FEEDBACK_QUESTIONS } from '../../../components/Canvas/Feedback/recommendationFeedbackQuestions';
 
 const NEW_YORK_TIME_ZONE = 'America/New_York';
-const V1_RECOMMENDATION_FEEDBACK_QUESTIONS = [
-	{
-		id: 'prior_recommendations',
-		type: 'written',
-		prompt: 'Have you seen recommendations like these before? If not, what seems new to you?',
-	},
-	{
-		id: 'confidence',
-		type: 'rating',
-		prompt: 'How confident are you that this would help you?',
-	},
-	{
-		id: 'evaluation',
-		type: 'written',
-		prompt: 'How would you evaluate this?',
-	},
-	{
-		id: 'other_recommendations',
-		type: 'written',
-		prompt: 'What other recommendations would help you with this goal?',
-	},
-];
-const QUESTION_SETS = {
-	v1: V1_RECOMMENDATION_FEEDBACK_QUESTIONS,
-	v2: RECOMMENDATION_FEEDBACK_QUESTIONS,
-};
-
-function getQuestionsForVersion(version) {
-	return QUESTION_SETS[version] || RECOMMENDATION_FEEDBACK_QUESTIONS;
-}
 
 function getDateTimeParts(date) {
 	const parts = new Intl.DateTimeFormat('en-US', {
@@ -127,21 +97,43 @@ function getFeedbackDate(document) {
 	};
 }
 
-function getAnswer(feedback, answerId) {
-	const answer = feedback.answers?.[answerId];
-	return answer === null || answer === undefined || answer === '' ? '—' : String(answer);
+function getAnswerOptions(feedback, question) {
+	const answer = feedback.answers?.[question.id];
+	let codes = [];
+	if (Array.isArray(answer)) {
+		codes = answer;
+	} else if (answer) {
+		codes = [answer];
+	}
+	return codes
+		.map((code) => question.options.find((option) => option.code === code))
+		.filter(Boolean);
+}
+
+function formatAnswer(feedback, question) {
+	const answerOptions = getAnswerOptions(feedback, question);
+	if (!answerOptions.length) return '—';
+	const otherText = feedback.answers?.certainty_reasons_other;
+	return answerOptions
+		.map((option) =>
+			question.id === 'certainty_reasons' && option.code === 'other' && otherText
+				? `Other: ${otherText}`
+				: option.label,
+		)
+		.join(', ');
 }
 
 function formatParticipant(feedback, profiles) {
 	const profile = profiles[feedback.uid] || {};
+	const formattedAnswers = Object.fromEntries(
+		RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => [question.id, formatAnswer(feedback, question)]),
+	);
 	return {
 		...feedback,
+		...formattedAnswers,
 		participantName: profile.name || '',
 		participantEmail: profile.email || '',
 		participant: profile.name || profile.email || feedback.uid || '—',
-		priorRecommendations: getAnswer(feedback, 'prior_recommendations'),
-		evaluationAnswer: getAnswer(feedback, 'evaluation'),
-		otherRecommendations: getAnswer(feedback, 'other_recommendations'),
 	};
 }
 
@@ -281,12 +273,6 @@ function escapeCsvCell(value) {
 }
 
 function buildCsv(documents, profiles) {
-	const versions = [...new Set(documents.map((document) => document.data().questionSetVersion).filter(Boolean))];
-	if (versions.length === 0) versions.push('v2');
-	const questionColumns = versions.flatMap((version) =>
-		getQuestionsForVersion(version).map((question) => ({ question, version })),
-	);
-	const includeVersionInHeader = versions.length > 1;
 	const headers = [
 		'created_at_eastern',
 		'uid',
@@ -300,9 +286,8 @@ function buildCsv(documents, profiles) {
 		'board',
 		'plan_details',
 		'question_set_version',
-		...questionColumns.map(({ question, version }) =>
-			includeVersionInHeader ? `${question.prompt} (${version})` : question.prompt,
-		),
+		...RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => question.id),
+		'certainty_reasons_other',
 	];
 	const rows = documents.map((document) => {
 		const feedback = document.data();
@@ -320,9 +305,14 @@ function buildCsv(documents, profiles) {
 			Number.isFinite(Number(feedback.canvasId)) ? Number(feedback.canvasId) + 1 : '',
 			formatPlanDetails(feedback.planSteps),
 			feedback.questionSetVersion,
-			...questionColumns.map(({ question, version }) =>
-				feedback.questionSetVersion === version ? (feedback.answers?.[question.id] ?? '') : '',
+			...RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) =>
+				getAnswerOptions(feedback, question)
+					.map((option) => option.label)
+					.join('; '),
 			),
+			feedback.answers?.certainty_reasons?.includes('other')
+				? feedback.answers.certainty_reasons_other || ''
+				: '',
 		];
 	});
 
@@ -389,12 +379,11 @@ function FeedbackDetailsModal({ feedback, onClose, getRestoreFocusElement }) {
 					<div className="mt-6 border-t border-[#D3D3D3] pt-5">
 						<h3 className="text-[18px] font-bold text-[#053254]">Answers</h3>
 						<div className="mt-3 flex flex-col gap-4">
-							{getQuestionsForVersion(feedback.questionSetVersion).map((question) => (
+							{RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => (
 								<div key={question.id}>
 									<p className="text-[15px] font-bold text-[#111827]">{question.prompt}</p>
 									<p className="mt-1 whitespace-pre-wrap text-[15px] leading-6 text-[#44546A]">
-										{getAnswer(feedback, question.id)}
-										{question.type === 'rating' && feedback.answers?.[question.id] ? ' / 5' : ''}
+										{formatAnswer(feedback, question)}
 									</p>
 								</div>
 							))}
@@ -478,10 +467,12 @@ FeedbackDetailsModal.propTypes = {
 		status: PropTypes.string,
 		goal: PropTypes.string,
 		answers: PropTypes.shape({
-			prior_recommendations: PropTypes.string,
-			confidence: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-			evaluation: PropTypes.string,
-			other_recommendations: PropTypes.string,
+			prior_knowledge: PropTypes.string,
+			certainty: PropTypes.string,
+			certainty_reasons: PropTypes.arrayOf(PropTypes.string),
+			certainty_reasons_other: PropTypes.string,
+			verification_effort: PropTypes.string,
+			intent_to_try: PropTypes.string,
 		}),
 		planSteps: PropTypes.arrayOf(
 			PropTypes.shape({
@@ -608,33 +599,13 @@ function RecommendationFeedback() {
 				minWidth: 100,
 				renderCell: (params) => <span className="capitalize">{params.value || '—'}</span>,
 			},
-			{
-				headerName: 'Rating',
-				field: 'rating',
-				minWidth: 80,
-				renderCell: (params) => params.value ?? '—',
-			},
-			{
-				headerName: 'Prior recommendations',
-				field: 'priorRecommendations',
+			...RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => ({
+				headerName: question.prompt,
+				field: question.id,
 				minWidth: 220,
 				flex: 1,
 				renderCell: renderTruncatedCell,
-			},
-			{
-				headerName: 'Evaluation',
-				field: 'evaluationAnswer',
-				minWidth: 220,
-				flex: 1,
-				renderCell: renderTruncatedCell,
-			},
-			{
-				headerName: 'Other recommendations',
-				field: 'otherRecommendations',
-				minWidth: 220,
-				flex: 1,
-				renderCell: renderTruncatedCell,
-			},
+			})),
 		],
 		[],
 	);
