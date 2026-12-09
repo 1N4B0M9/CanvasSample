@@ -28,6 +28,7 @@ export const RECOMMENDATION_FEEDBACK_QUESTIONS = [
 		id: 'certainty_reasons',
 		type: 'multiple_choice',
 		prompt: 'Why do you feel that way?',
+		helperText: 'Pick all that apply',
 		options: [
 			{ code: 'already_knew', label: 'I already knew about this' },
 			{ code: 'someone_told_me', label: 'Someone told me the same thing' },

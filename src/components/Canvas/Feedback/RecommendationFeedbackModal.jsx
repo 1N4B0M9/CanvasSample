@@ -325,6 +325,9 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const renderQuestion = (question) => (
 		<div key={question.id} className="flex flex-col gap-2">
 			<p className="text-[16px] font-bold leading-6 text-[#053254]">{question.prompt}</p>
+			{question.helperText && (
+				<p className="text-[13px] leading-5 text-[#44546A]">{question.helperText}</p>
+			)}
 			<div className="flex flex-wrap gap-2" role="group" aria-label={question.prompt}>
 				{question.options.map((option) => (
 					<button
