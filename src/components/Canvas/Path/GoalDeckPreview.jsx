@@ -158,7 +158,7 @@ const GoalDeckPreview = ({
 		const handleOutsidePointerDown = (event) => {
 			if (
 				event.target.closest?.(
-					'[data-path-toggle="true"], [data-path-resize="true"], [data-path-panel="true"], [data-substeps-control="true"]',
+					'[data-path-toggle="true"], [data-path-resize="true"], [data-path-panel="true"], [data-substeps-control="true"], [data-preserve-goal-stack-open="true"]',
 				)
 			)
 				return;

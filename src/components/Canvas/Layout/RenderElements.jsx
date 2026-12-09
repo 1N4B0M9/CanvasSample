@@ -15,6 +15,7 @@
  */
 
 import React from 'react';
+import PropTypes from 'prop-types';
 import { useCanvas } from '../Utils/CanvasContext';
 import CanvasElement from '../Components/CanvasElement';
 
@@ -31,7 +32,7 @@ import CanvasElement from '../Components/CanvasElement';
  *
  * @returns {JSX.Element|null} Collection of all canvas elements or null if no elements exist
  */
-const RenderElements = ({ onOpenPanel, onOpenSubsteps, substepsFocusRequest, panelAnchorId }) => {
+const RenderElements = ({ onOpenPanel, onOpenSubsteps, onRequestDelete, substepsFocusRequest, panelAnchorId }) => {
 	// Extract all required state and callbacks from the canvas context
 	const {
 		// State
@@ -57,6 +58,16 @@ const RenderElements = ({ onOpenPanel, onOpenSubsteps, substepsFocusRequest, pan
 	// Early return if no elements exist
 	if (!elements || elements.length === 0) return null;
 
+	const handleDeleteElement = (elementId) => {
+		const element = elements.find((candidate) => candidate.id === elementId);
+		const hasGoalStack = element?.type === 'image' && Boolean(element.path?.steps?.length);
+		if (hasGoalStack && onRequestDelete) {
+			onRequestDelete(elementId);
+			return;
+		}
+		deleteElement(elementId);
+	};
+
 	return (
 		<>
 			{elements.map((element) => (
@@ -72,7 +83,7 @@ const RenderElements = ({ onOpenPanel, onOpenSubsteps, substepsFocusRequest, pan
 					onSelect={handleSelect}
 					onUpdate={updateElement}
 					onUpdateSize={updateElementSize}
-					onDelete={deleteElement}
+					onDelete={handleDeleteElement}
 					onScaleStart={handleScaleStart}
 					onStartConnection={handleStartConnection}
 					onCompleteConnection={handleCompleteConnection}
@@ -86,6 +97,23 @@ const RenderElements = ({ onOpenPanel, onOpenSubsteps, substepsFocusRequest, pan
 			))}
 		</>
 	);
+};
+
+RenderElements.propTypes = {
+	onOpenPanel: PropTypes.func.isRequired,
+	onOpenSubsteps: PropTypes.func,
+	onRequestDelete: PropTypes.func.isRequired,
+	substepsFocusRequest: PropTypes.shape({
+		elementId: PropTypes.string,
+		stepId: PropTypes.string,
+	}),
+	panelAnchorId: PropTypes.string,
+};
+
+RenderElements.defaultProps = {
+	onOpenSubsteps: null,
+	substepsFocusRequest: null,
+	panelAnchorId: null,
 };
 
 export default RenderElements;
