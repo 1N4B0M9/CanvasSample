@@ -934,6 +934,7 @@ const CanvasContent = () => {
 			</div>
 
 			<RecommendationFeedbackModal
+				key={currentUser?.uid ?? 'signed-out'}
 				open={feedbackOpen}
 				canvasId={canvasId}
 				currentUser={currentUser}
