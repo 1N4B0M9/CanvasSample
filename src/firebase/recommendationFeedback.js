@@ -57,8 +57,9 @@ export async function hasSubmittedRecommendationFeedback(uid, planId) {
 	const statusRequest = getDocs(feedbackQuery)
 		.then((snapshot) => {
 			const submitted = !snapshot.empty;
-			submittedFeedbackStatusCache.set(cacheKey, submitted);
-			return submitted;
+			const resolvedStatus = submitted || submittedFeedbackStatusCache.get(cacheKey) === true;
+			submittedFeedbackStatusCache.set(cacheKey, resolvedStatus);
+			return resolvedStatus;
 		})
 		.finally(() => {
 			submittedFeedbackStatusRequests.delete(cacheKey);

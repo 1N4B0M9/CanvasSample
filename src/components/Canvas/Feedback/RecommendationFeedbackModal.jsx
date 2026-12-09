@@ -111,6 +111,7 @@ const getPlanSteps = (path) =>
 		});
 
 const RecommendationFeedbackModal = ({
+	open,
 	canvasId,
 	currentUser,
 	goals,
@@ -167,12 +168,21 @@ const RecommendationFeedbackModal = ({
 	);
 
 	useEffect(() => {
-		if (goalElement && !isThankYou) onGoalFocus(goalElement);
-	}, [goalElement, isThankYou, onGoalFocus]);
+		if (open && goalElement && !isThankYou) onGoalFocus(goalElement);
+	}, [goalElement, isThankYou, onGoalFocus, open]);
 
 	useEffect(() => {
-		if (isThankYou) onRestoreViewport();
-	}, [isThankYou, onRestoreViewport]);
+		if (open && isThankYou) onRestoreViewport();
+	}, [isThankYou, onRestoreViewport, open]);
+
+	useEffect(() => {
+		if (!open && isThankYou) {
+			setCurrentGoalIndex(0);
+			setIsThankYou(false);
+			setAnswers(createEmptyAnswers());
+			setSaveError('');
+		}
+	}, [isThankYou, open]);
 
 	const advanceAfterSave = () => {
 		if (currentGoalIndex < goals.length - 1) {
@@ -290,6 +300,7 @@ const RecommendationFeedbackModal = ({
 	useFeedbackDialogFocus({
 		dialogRef,
 		onClose,
+		enabled: open,
 	});
 
 	const updateAnswer = (questionId, value) => {
@@ -649,6 +660,8 @@ const RecommendationFeedbackModal = ({
 		content = renderForm();
 	}
 
+	if (!open) return null;
+
 	return (
 		<div className="fixed inset-0 z-[70]" role="presentation" style={{ pointerEvents: 'none' }}>
 			<div
@@ -705,6 +718,7 @@ const RecommendationFeedbackModal = ({
 };
 
 RecommendationFeedbackModal.propTypes = {
+	open: PropTypes.bool.isRequired,
 	canvasId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
 	currentUser: PropTypes.shape({ uid: PropTypes.string }),
 	goals: PropTypes.arrayOf(

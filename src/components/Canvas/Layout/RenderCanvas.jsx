@@ -933,19 +933,18 @@ const CanvasContent = () => {
 				/>
 			</div>
 
-			{feedbackOpen && (
-				<RecommendationFeedbackModal
-					canvasId={canvasId}
-					currentUser={currentUser}
-					goals={feedbackGoals}
-					legacyGoalCount={legacyFeedbackGoals.length}
-					getGoalPaneSide={getFeedbackGoalPaneSide}
-					onGoalFocus={focusFeedbackGoal}
-					spotlightRect={feedbackSpotlightRect}
-					onRestoreViewport={restoreFeedbackViewport}
-					onClose={closeRecommendationFeedback}
-				/>
-			)}
+			<RecommendationFeedbackModal
+				open={feedbackOpen}
+				canvasId={canvasId}
+				currentUser={currentUser}
+				goals={feedbackGoals}
+				legacyGoalCount={legacyFeedbackGoals.length}
+				getGoalPaneSide={getFeedbackGoalPaneSide}
+				onGoalFocus={focusFeedbackGoal}
+				spotlightRect={feedbackSpotlightRect}
+				onRestoreViewport={restoreFeedbackViewport}
+				onClose={closeRecommendationFeedback}
+			/>
 
 			<DeleteConfirmModal
 				open={confirmOpen}

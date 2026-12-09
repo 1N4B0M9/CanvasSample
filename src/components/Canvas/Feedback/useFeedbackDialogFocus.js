@@ -7,11 +7,13 @@ export default function useFeedbackDialogFocus({
 	dialogRef,
 	onClose,
 	closeDisabled = false,
+	enabled = true,
 	restoreFocusElement = null,
 }) {
 	const previousFocusRef = useRef(null);
 
 	useEffect(() => {
+		if (!enabled) return undefined;
 		previousFocusRef.current = restoreFocusElement || document.activeElement;
 		const firstFocusable = dialogRef.current?.querySelector(FOCUSABLE_SELECTOR);
 		firstFocusable?.focus();
@@ -20,9 +22,10 @@ export default function useFeedbackDialogFocus({
 				previousFocusRef.current.focus();
 			}
 		};
-	}, [dialogRef, restoreFocusElement]);
+	}, [dialogRef, enabled, restoreFocusElement]);
 
 	useEffect(() => {
+		if (!enabled) return undefined;
 		const handleKeyDown = (event) => {
 			if (event.key === 'Escape' && !closeDisabled) {
 				onClose();
@@ -48,5 +51,5 @@ export default function useFeedbackDialogFocus({
 		return () => {
 			document.removeEventListener('keydown', handleKeyDown);
 		};
-	}, [closeDisabled, dialogRef, onClose]);
+	}, [closeDisabled, dialogRef, enabled, onClose]);
 }
