@@ -23,6 +23,7 @@ import {
 	sortFeedbackGoalsInReadingOrder,
 } from '../Feedback/recommendationFeedbackUtils';
 import { useAuth } from '../../../firebase/AuthContext';
+import { prefetchRecommendationFeedbackStatuses } from '../../../firebase/recommendationFeedback';
 
 const CanvasContent = () => {
 	const {
@@ -75,11 +76,127 @@ const CanvasContent = () => {
 	const [substepsFocusRequest, setSubstepsFocusRequest] = React.useState(null);
 	const [activeToolPanel, setActiveToolPanel] = React.useState(null);
 	const [feedbackOpen, setFeedbackOpen] = React.useState(false);
+	const [feedbackViewportTransitioning, setFeedbackViewportTransitioning] = React.useState(false);
+	const [feedbackSpotlightRect, setFeedbackSpotlightRect] = React.useState(null);
+	const feedbackViewportRef = useRef(null);
+	const feedbackViewportTimeoutRef = useRef(null);
 	const pathAnchorElement = elements.find((element) => element.id === pathAnchorId) ?? null;
 
-	const feedbackGoals = sortFeedbackGoalsInReadingOrder(getEligibleFeedbackGoals(elements));
+	const feedbackGoals = React.useMemo(
+		() => sortFeedbackGoalsInReadingOrder(getEligibleFeedbackGoals(elements)),
+		[elements],
+	);
 	const legacyFeedbackGoals = getLegacyFeedbackGoals(elements);
 	const legacyFeedbackGoalIds = legacyFeedbackGoals.map((element) => element.id).join('|');
+	const feedbackPlanIdsKey = JSON.stringify(
+		[...new Set(feedbackGoals.map((element) => element.path?.planId).filter(Boolean))].sort(),
+	);
+
+	useEffect(() => {
+		let isActive = true;
+		const feedbackPlanIds = JSON.parse(feedbackPlanIdsKey);
+		if (!currentUser?.uid || feedbackPlanIds.length === 0) return undefined;
+
+		prefetchRecommendationFeedbackStatuses(currentUser.uid, feedbackPlanIds).catch((error) => {
+			if (!isActive) return;
+			// eslint-disable-next-line no-console
+			console.error('Failed to preload recommendation feedback status:', error);
+		});
+
+		return () => {
+			isActive = false;
+		};
+	}, [currentUser?.uid, feedbackPlanIdsKey]);
+
+	useEffect(
+		() => () => {
+			if (feedbackViewportTimeoutRef.current) {
+				window.clearTimeout(feedbackViewportTimeoutRef.current);
+			}
+		},
+		[],
+	);
+
+	const getFeedbackGoalPaneSide = React.useCallback(
+		(goalElement) => {
+			const canvas = canvasRef.current;
+			const initialViewport = feedbackViewportRef.current;
+			if (!canvas || !initialViewport || !goalElement) return 'right';
+
+			const width = Number(goalElement.width) || 320;
+			const centerX = (Number(goalElement.x) || 0) + width / 2;
+			const initialScreenX = centerX * initialViewport.zoom + initialViewport.offset.x;
+			return initialScreenX < canvas.clientWidth / 2 ? 'left' : 'right';
+		},
+		[canvasRef],
+	);
+
+	const focusFeedbackGoal = React.useCallback(
+		(goalElement) => {
+			const canvas = canvasRef.current;
+			if (!canvas || !feedbackViewportRef.current || !goalElement) return;
+
+			const canvasRect = canvas.getBoundingClientRect();
+			const width = Number(goalElement.width) || 320;
+			const height = Number(goalElement.height) || 220;
+			const elementScale = Math.max(Number(goalElement.scale) || 1, 0.1);
+			const goalWidth = width * elementScale;
+			const goalHeight = height * elementScale;
+			const side = getFeedbackGoalPaneSide(goalElement);
+			const viewportWidth = window.innerWidth || canvas.clientWidth;
+			const paneCenterScreenX = viewportWidth * (side === 'left' ? 0.25 : 0.75);
+			const paneCenterX = Math.max(0, Math.min(canvas.clientWidth, paneCenterScreenX - canvasRect.left));
+			const zoom = Math.max(
+				0.1,
+				Math.min(
+					2.5,
+					((viewportWidth / 2) * 0.65) / goalWidth,
+					(canvas.clientHeight * 0.72) / goalHeight,
+				),
+			);
+			const centerX = (Number(goalElement.x) || 0) + width / 2;
+			const centerY = (Number(goalElement.y) || 0) + height / 2;
+			const focusedWidth = goalWidth * zoom;
+			const focusedHeight = goalHeight * zoom;
+
+			setFeedbackViewportTransitioning(true);
+			setViewportZoom(zoom);
+			setViewportOffset({
+				x: paneCenterX - centerX * zoom,
+				y: canvas.clientHeight / 2 - centerY * zoom,
+			});
+			setFeedbackSpotlightRect({
+				left: canvasRect.left + paneCenterX - focusedWidth / 2,
+				top: canvasRect.top + canvas.clientHeight / 2 - focusedHeight / 2,
+				width: focusedWidth,
+				height: focusedHeight,
+			});
+		},
+		[canvasRef, getFeedbackGoalPaneSide, setViewportOffset, setViewportZoom],
+	);
+
+	const restoreFeedbackViewport = React.useCallback(() => {
+		const initialViewport = feedbackViewportRef.current;
+		if (!initialViewport) return;
+
+		if (feedbackViewportTimeoutRef.current) {
+			window.clearTimeout(feedbackViewportTimeoutRef.current);
+		}
+		setFeedbackViewportTransitioning(true);
+		setViewportOffset(initialViewport.offset);
+		setViewportZoom(initialViewport.zoom);
+		setFeedbackSpotlightRect(null);
+		feedbackViewportRef.current = null;
+		feedbackViewportTimeoutRef.current = window.setTimeout(() => {
+			setFeedbackViewportTransitioning(false);
+			feedbackViewportTimeoutRef.current = null;
+		}, 600);
+	}, [setViewportOffset, setViewportZoom]);
+
+	const closeRecommendationFeedback = React.useCallback(() => {
+		restoreFeedbackViewport();
+		setFeedbackOpen(false);
+	}, [restoreFeedbackViewport]);
 
 	React.useEffect(() => {
 		if (legacyFeedbackGoals.length > 0) {
@@ -173,6 +290,22 @@ const CanvasContent = () => {
 		setConfirmOpen(true);
 	}, [selectedIds, elements, connections, arrows]);
 
+	const requestDeleteGoalStack = React.useCallback(
+		(elementId) => {
+			const element = elements.find((candidate) => candidate.id === elementId);
+			if (
+				element?.type !== 'image' ||
+				!element.path?.steps?.length ||
+				selectedIds.size !== 1 ||
+				!selectedIds.has(elementId)
+			) {
+				return;
+			}
+			handleDeleteSelected();
+		},
+		[elements, handleDeleteSelected, selectedIds],
+	);
+
 	useEffect(() => {
 		const handleKeyDown = (e) => {
 			if (e.key !== 'Delete' && e.key !== 'Backspace') return;
@@ -247,6 +380,12 @@ const CanvasContent = () => {
 		setPathOpen(false);
 		setPathAnchorId(null);
 		setSubstepsRequest(null);
+		feedbackViewportRef.current = {
+			offset: { ...viewportOffset },
+			zoom: viewportZoom,
+		};
+		setFeedbackSpotlightRect(null);
+		setFeedbackViewportTransitioning(false);
 		setFeedbackOpen(true);
 	};
 
@@ -762,6 +901,10 @@ const CanvasContent = () => {
 						position: 'absolute',
 						inset: 0,
 						pointerEvents: isPanning ? 'none' : 'auto',
+						transition:
+							feedbackOpen || feedbackViewportTransitioning
+								? 'transform 550ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+								: undefined,
 					}}
 					className="select-none"
 				>
@@ -769,6 +912,7 @@ const CanvasContent = () => {
 					<RenderElements
 						onOpenPanel={openPathForElement}
 						onOpenSubsteps={openSubstepsForElement}
+						onRequestDelete={requestDeleteGoalStack}
 						substepsFocusRequest={substepsFocusRequest}
 						panelAnchorId={pathOpen ? pathAnchorId : null}
 					/>
@@ -789,15 +933,19 @@ const CanvasContent = () => {
 				/>
 			</div>
 
-			{feedbackOpen && (
-				<RecommendationFeedbackModal
-					canvasId={canvasId}
-					currentUser={currentUser}
-					goals={feedbackGoals}
-					legacyGoalCount={legacyFeedbackGoals.length}
-					onClose={() => setFeedbackOpen(false)}
-				/>
-			)}
+			<RecommendationFeedbackModal
+				key={currentUser?.uid ?? 'signed-out'}
+				open={feedbackOpen}
+				canvasId={canvasId}
+				currentUser={currentUser}
+				goals={feedbackGoals}
+				legacyGoalCount={legacyFeedbackGoals.length}
+				getGoalPaneSide={getFeedbackGoalPaneSide}
+				onGoalFocus={focusFeedbackGoal}
+				spotlightRect={feedbackSpotlightRect}
+				onRestoreViewport={restoreFeedbackViewport}
+				onClose={closeRecommendationFeedback}
+			/>
 
 			<DeleteConfirmModal
 				open={confirmOpen}
