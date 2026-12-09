@@ -14,7 +14,7 @@ const createEmptyAnswers = () => {
 	const emptyAnswers = Object.fromEntries(
 		RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => [
 			question.id,
-			question.type === 'multiple_choice' ? [] : '',
+			question.type === 'multiple_choice' ? [] : null,
 		]),
 	);
 	RECOMMENDATION_FEEDBACK_QUESTIONS.forEach((question) => {
@@ -58,7 +58,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const [lookupError, setLookupError] = useState('');
 	const [hasSubmitted, setHasSubmitted] = useState(false);
 	const [answers, setAnswers] = useState(createEmptyAnswers);
-	const [rating, setRating] = useState(null);
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState('');
 	const [failedAction, setFailedAction] = useState(null);
@@ -107,7 +106,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 
 	useEffect(() => {
 		setAnswers(createEmptyAnswers());
-		setRating(null);
 		setHasSubmitted(false);
 		setSaveError('');
 		setFailedAction(null);
@@ -148,22 +146,26 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		const currentAnswer = answers[question.id];
 		if (question.type === 'multiple_choice') {
 			const selectedOptions = Array.isArray(currentAnswer) ? currentAnswer : [];
+			const isRemovingOption = selectedOptions.includes(code);
 			updateAnswer(
 				question.id,
-				selectedOptions.includes(code)
+				isRemovingOption
 					? selectedOptions.filter((selectedCode) => selectedCode !== code)
 					: [...selectedOptions, code],
 			);
+			if (code === 'other' && isRemovingOption) {
+				updateOtherAnswer(question.id, '');
+			}
 			return;
 		}
-		updateAnswer(question.id, currentAnswer === code ? '' : code);
+		updateAnswer(question.id, currentAnswer === code ? null : code);
 	};
 
 	const hasAnyAnswer = RECOMMENDATION_FEEDBACK_QUESTIONS.some((question) => {
 		const answer = answers[question.id];
 		return question.type === 'multiple_choice'
 			? Array.isArray(answer) && answer.length > 0
-			: typeof answer === 'string' && answer.length > 0;
+			: answer !== null;
 	});
 
 	const saveFeedback = async (status) => {
@@ -189,7 +191,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				planSteps,
 				questionSetVersion: RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
 				answers: submittedAnswers,
-				rating: status === 'skipped' ? null : rating,
 				status,
 			});
 			advanceAfterSave();
