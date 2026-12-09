@@ -3,6 +3,12 @@ import { getInitialImageDimensions, getPathMinimumScale } from './imageSizing';
 
 const DEFAULT_OFFSET = { x: 0, y: 0 };
 
+const moveElementToFront = (elements, elementId) => {
+	const index = elements.findIndex((element) => element.id === elementId);
+	if (index === -1 || index === elements.length - 1) return elements;
+	return [...elements.slice(0, index), ...elements.slice(index + 1), elements[index]];
+};
+
 const getElementMinimumScale = (element) => {
 	if (element?.type !== 'image' || !element.path?.steps?.length) return 0.2;
 
@@ -72,7 +78,12 @@ const useElementOperations = (elements, setElements, selectedId, setSelectedId, 
 	// Update an element's properties
 	const updateElement = useCallback(
 		(updatedElement) => {
-			setElements((prev) => prev.map((el) => (el.id === updatedElement.id ? updatedElement : el)));
+			setElements((prev) =>
+				moveElementToFront(
+					prev.map((el) => (el.id === updatedElement.id ? updatedElement : el)),
+					updatedElement.id,
+				),
+			);
 
 			// Force a re-render of connections
 			setConnections((prev) => [...prev]);
@@ -177,6 +188,7 @@ const useElementOperations = (elements, setElements, selectedId, setSelectedId, 
 				if (!e.shiftKey) {
 					window.getSelection()?.removeAllRanges();
 					setSelectedId(elementId);
+					setElements((prev) => moveElementToFront(prev, elementId));
 					if (!isScaling) {
 						const rect = canvasRef.current.getBoundingClientRect();
 						setIsDragging(true);
@@ -192,7 +204,7 @@ const useElementOperations = (elements, setElements, selectedId, setSelectedId, 
 				setSelectedId(null);
 			}
 		},
-		[isScaling, setSelectedId],
+		[isScaling, setSelectedId, setElements],
 	);
 
 	// Handle mouse move for dragging and scaling
