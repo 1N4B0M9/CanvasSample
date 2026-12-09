@@ -31,11 +31,13 @@ const ProfileMenu = ({ isMobile, isCanvas }) => {
 		setAnchorEl(null);
 	};
 
-	const handleLogout = () => {
-		logout();
-		// reload page on logout
-		window.location.reload();
-		setNotification('You have been logged out');
+	const handleLogout = async () => {
+		try {
+			await logout();
+			setNotification('You have been logged out');
+		} catch (error) {
+			setNotification('We could not log you out. Please try again.');
+		}
 	};
 
 	useEffect(() => {
