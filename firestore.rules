@@ -79,7 +79,6 @@ service cloud.firestore {
 					'planSteps',
 					'questionSetVersion',
 					'answers',
-					'rating',
 					'status',
 					'createdAt',
 				])
@@ -93,7 +92,6 @@ service cloud.firestore {
 					'planSteps',
 					'questionSetVersion',
 					'answers',
-					'rating',
 					'status',
 					'createdAt',
 				])
@@ -107,42 +105,69 @@ service cloud.firestore {
 				&& request.resource.data.planSteps.size() <= 30
 				&& request.resource.data.questionSetVersion is string
 				&& request.resource.data.answers is map
-				&& request.resource.data.answers.keys().hasOnly([
-					'prior_recommendations',
-					'confidence',
-					'evaluation',
-					'other_recommendations',
+				&& request.resource.data.answers.keys().hasAll([
+					'prior_knowledge',
+					'certainty',
+					'verification_effort',
+					'intent_to_try',
+					'certainty_reasons',
+					'certainty_reasons_other',
 				])
-				&& request.resource.data.answers.prior_recommendations is string
-				&& request.resource.data.answers.prior_recommendations.size() <= 5000
+				&& request.resource.data.answers.keys().hasOnly([
+					'prior_knowledge',
+					'certainty',
+					'verification_effort',
+					'intent_to_try',
+					'certainty_reasons',
+					'certainty_reasons_other',
+				])
 				&& (
-					request.resource.data.answers.confidence == null
-					|| (
-						request.resource.data.answers.confidence is int
-						&& request.resource.data.answers.confidence >= 1
-						&& request.resource.data.answers.confidence <= 5
-					)
+					request.resource.data.answers.prior_knowledge == null
+					|| request.resource.data.answers.prior_knowledge in ['knew_all', 'knew_some', 'new']
 				)
-				&& request.resource.data.answers.evaluation is string
-				&& request.resource.data.answers.evaluation.size() <= 5000
-				&& request.resource.data.answers.other_recommendations is string
-				&& request.resource.data.answers.other_recommendations.size() <= 5000
 				&& (
-					request.resource.data.rating == null
-					|| (
-						request.resource.data.rating is int
-						&& request.resource.data.rating >= 1
-						&& request.resource.data.rating <= 5
-					)
+					request.resource.data.answers.certainty == null
+					|| request.resource.data.answers.certainty in ['not_sure', 'a_little_sure', 'somewhat_sure', 'very_sure']
 				)
-				&& request.resource.data.rating == request.resource.data.answers.confidence
+				&& (
+					request.resource.data.answers.verification_effort == null
+					|| request.resource.data.answers.verification_effort in [
+						'easy',
+						'some_effort',
+						'hard',
+						'too_hard_now',
+						'must_apply',
+						'dont_know_how',
+					]
+				)
+				&& (
+					request.resource.data.answers.intent_to_try == null
+					|| request.resource.data.answers.intent_to_try in ['yes', 'maybe', 'no']
+				)
+				&& request.resource.data.answers.certainty_reasons is list
+				&& request.resource.data.answers.certainty_reasons.size() <= 6
+				&& request.resource.data.answers.certainty_reasons.hasOnly([
+					'already_knew',
+					'someone_told_me',
+					'sounds_right',
+					'shows_source',
+					'cant_tell',
+					'other',
+				])
+				&& request.resource.data.answers.certainty_reasons_other is string
+				&& request.resource.data.answers.certainty_reasons_other.size() <= 500
+				&& (
+					'other' in request.resource.data.answers.certainty_reasons
+					|| request.resource.data.answers.certainty_reasons_other == ''
+				)
 				&& request.resource.data.status in ['submitted', 'skipped']
 				&& (
 					request.resource.data.status == 'skipped'
-					|| request.resource.data.answers.prior_recommendations.size() > 0
-					|| request.resource.data.answers.confidence != null
-					|| request.resource.data.answers.evaluation.size() > 0
-					|| request.resource.data.answers.other_recommendations.size() > 0
+					|| request.resource.data.answers.prior_knowledge != null
+					|| request.resource.data.answers.certainty != null
+					|| request.resource.data.answers.verification_effort != null
+					|| request.resource.data.answers.intent_to_try != null
+					|| request.resource.data.answers.certainty_reasons.size() > 0
 				)
 				&& request.resource.data.createdAt == request.time;
 

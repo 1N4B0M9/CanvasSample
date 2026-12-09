@@ -8,22 +8,27 @@ import {
 } from './recommendationFeedbackQuestions';
 import useFeedbackDialogFocus from './useFeedbackDialogFocus';
 
-const MAX_WRITTEN_ANSWER_LENGTH = 5000;
-const CONFIDENCE_LABELS = {
-	1: 'Not at all confident',
-	2: 'Slightly confident',
-	3: 'Moderately confident',
-	4: 'Confident',
-	5: 'Very confident',
-};
+const MAX_OTHER_ANSWER_LENGTH = 500;
 
-const createEmptyAnswers = () =>
-	Object.fromEntries(
+const createEmptyAnswers = () => {
+	const emptyAnswers = Object.fromEntries(
 		RECOMMENDATION_FEEDBACK_QUESTIONS.map((question) => [
 			question.id,
-			question.type === 'rating' ? null : '',
+			question.type === 'multiple_choice' ? [] : null,
 		]),
 	);
+	RECOMMENDATION_FEEDBACK_QUESTIONS.forEach((question) => {
+		if (question.options?.some((option) => option.freeText)) {
+			emptyAnswers[`${question.id}_other`] = '';
+		}
+	});
+	return emptyAnswers;
+};
+
+const isOptionSelected = (question, option, answers) =>
+	question.type === 'multiple_choice'
+		? Array.isArray(answers[question.id]) && answers[question.id].includes(option.code)
+		: answers[question.id] === option.code;
 
 const getPlanSteps = (path) =>
 	[...(path?.steps ?? [])]
@@ -53,7 +58,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 	const [lookupError, setLookupError] = useState('');
 	const [hasSubmitted, setHasSubmitted] = useState(false);
 	const [answers, setAnswers] = useState(createEmptyAnswers);
-	const [rating, setRating] = useState(null);
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState('');
 	const [failedAction, setFailedAction] = useState(null);
@@ -102,7 +106,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 
 	useEffect(() => {
 		setAnswers(createEmptyAnswers());
-		setRating(null);
 		setHasSubmitted(false);
 		setSaveError('');
 		setFailedAction(null);
@@ -127,22 +130,42 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		closeDisabled: saving,
 	});
 
-	const updateWrittenAnswer = (questionId, value) => {
+	const updateAnswer = (questionId, value) => {
 		setAnswers((previous) => ({ ...previous, [questionId]: value }));
 		setSaveError('');
 		setFailedAction(null);
 	};
 
-	const updateRating = (value) => {
-		setRating(value);
-		setAnswers((previous) => ({ ...previous, confidence: value }));
+	const updateOtherAnswer = (questionId, value) => {
+		setAnswers((previous) => ({ ...previous, [`${questionId}_other`]: value }));
 		setSaveError('');
 		setFailedAction(null);
 	};
 
+	const toggleOption = (question, code) => {
+		const currentAnswer = answers[question.id];
+		if (question.type === 'multiple_choice') {
+			const selectedOptions = Array.isArray(currentAnswer) ? currentAnswer : [];
+			const isRemovingOption = selectedOptions.includes(code);
+			updateAnswer(
+				question.id,
+				isRemovingOption
+					? selectedOptions.filter((selectedCode) => selectedCode !== code)
+					: [...selectedOptions, code],
+			);
+			if (code === 'other' && isRemovingOption) {
+				updateOtherAnswer(question.id, '');
+			}
+			return;
+		}
+		updateAnswer(question.id, currentAnswer === code ? null : code);
+	};
+
 	const hasAnyAnswer = RECOMMENDATION_FEEDBACK_QUESTIONS.some((question) => {
 		const answer = answers[question.id];
-		return question.type === 'rating' ? answer !== null : answer.trim().length > 0;
+		return question.type === 'multiple_choice'
+			? Array.isArray(answer) && answer.length > 0
+			: answer !== null;
 	});
 
 	const saveFeedback = async (status) => {
@@ -155,12 +178,7 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		const submittedAnswers =
 			status === 'skipped'
 				? createEmptyAnswers()
-				: {
-						...answers,
-						prior_recommendations: answers.prior_recommendations.trim(),
-						evaluation: answers.evaluation.trim(),
-						other_recommendations: answers.other_recommendations.trim(),
-					};
+				: answers;
 
 		try {
 			await createRecommendationFeedback({
@@ -173,7 +191,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 				planSteps,
 				questionSetVersion: RECOMMENDATION_FEEDBACK_QUESTION_SET_VERSION,
 				answers: submittedAnswers,
-				rating: status === 'skipped' ? null : rating,
 				status,
 			});
 			advanceAfterSave();
@@ -271,7 +288,6 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 						onClick={() => {
 							setHasSubmitted(false);
 							setAnswers(createEmptyAnswers());
-							setRating(null);
 							setSaveError('');
 							setFailedAction(null);
 						}}
@@ -307,56 +323,46 @@ const RecommendationFeedbackModal = ({ canvasId, currentUser, goals, legacyGoalC
 		</>
 	);
 
-	const renderQuestion = (question) => {
-		if (question.type === 'rating') {
-			return (
-				<div key={question.id} className="flex flex-col gap-2">
-					<p className="text-[16px] font-bold leading-6 text-[#053254]">{question.prompt}</p>
-					<div className="flex flex-wrap items-center gap-2">
-						<div className="grid w-full grid-cols-5 gap-1" role="group" aria-label={question.prompt}>
-							{Array.from({ length: question.max - question.min + 1 }, (_, index) => {
-								const value = question.min + index;
-								return (
-									<div key={value} className="flex min-w-0 flex-col items-center gap-1">
-										<button
-											type="button"
-											onClick={() => updateRating(value)}
-											aria-label={`${value} out of 5: ${CONFIDENCE_LABELS[value]}`}
-											aria-pressed={rating === value}
-											className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-[16px] font-bold ${
-												rating === value
-													? 'border-[#053254] bg-[#053254] text-white'
-													: 'border-[#D3D3D3] bg-white text-[#053254] hover:bg-[#ECF4FA]'
-											}`}
-										>
-											{value}
-										</button>
-										<span className="w-full break-words text-center text-[11px] leading-4 text-[#44546A]">
-											{CONFIDENCE_LABELS[value]}
-										</span>
-									</div>
-								);
-							})}
-						</div>
-					</div>
-				</div>
-			);
-		}
-
-		return (
-			<label key={question.id} htmlFor={`recommendation-feedback-${question.id}`} className="flex flex-col gap-2">
-				<span className="text-[16px] font-bold leading-6 text-[#053254]">{question.prompt}</span>
-				<textarea
-					id={`recommendation-feedback-${question.id}`}
-					value={answers[question.id]}
-					onChange={(event) => updateWrittenAnswer(question.id, event.target.value)}
-					maxLength={MAX_WRITTEN_ANSWER_LENGTH}
-					rows={3}
-					className="w-full resize-y rounded-[10px] border border-[#D3D3D3] px-3 py-2 text-[16px] leading-6 text-[#111827] focus:border-[#1665c0] focus:outline-none"
-				/>
-			</label>
-		);
-	};
+	const renderQuestion = (question) => (
+		<div key={question.id} className="flex flex-col gap-2">
+			<p className="text-[16px] font-bold leading-6 text-[#053254]">{question.prompt}</p>
+			{question.helperText && (
+				<p className="text-[13px] leading-5 text-[#44546A]">{question.helperText}</p>
+			)}
+			<div className="flex flex-wrap gap-2" role="group" aria-label={question.prompt}>
+				{question.options.map((option) => (
+					<button
+						key={option.code}
+						type="button"
+						onClick={() => toggleOption(question, option.code)}
+						aria-pressed={isOptionSelected(question, option, answers)}
+						className={`min-h-11 rounded-full border-2 px-4 py-2 text-[14px] font-bold leading-5 ${
+							isOptionSelected(question, option, answers)
+								? 'border-[#053254] bg-[#053254] text-white'
+								: 'border-[#D3D3D3] bg-white text-[#053254] hover:bg-[#ECF4FA]'
+						}`}
+					>
+						{option.label}
+					</button>
+				))}
+			</div>
+			{question.options.some(
+				(option) => option.freeText && Array.isArray(answers[question.id]) && answers[question.id].includes(option.code),
+			) && (
+				<label htmlFor={`recommendation-feedback-${question.id}-other`} className="flex flex-col gap-1">
+					<span className="text-[14px] font-bold text-[#44546A]">Please specify</span>
+					<input
+						id={`recommendation-feedback-${question.id}-other`}
+						type="text"
+						value={answers[`${question.id}_other`] || ''}
+						onChange={(event) => updateOtherAnswer(question.id, event.target.value)}
+						maxLength={MAX_OTHER_ANSWER_LENGTH}
+						className="w-full rounded-[10px] border border-[#D3D3D3] px-3 py-2 text-[16px] leading-6 text-[#111827] focus:border-[#1665c0] focus:outline-none"
+					/>
+				</label>
+			)}
+		</div>
+	);
 
 	const renderForm = () => (
 		<>
